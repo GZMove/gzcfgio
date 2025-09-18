@@ -1,0 +1,473 @@
+#ifndef INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
+#define INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
+
+#include <string>
+#include <stdint.h>
+#include <assert.h>
+#include <lua.hpp>
+#include <lauxlib.h>
+#include <functional>
+#include <stack>
+#include <iostream>
+#include <common_macro.h>
+
+namespace gz_cfgio{
+    enum class RetCode{
+        OK = 0,
+        NotFound,
+        TypeError,
+        NotMatch,
+    };
+
+    enum class EnumStrQuery{
+        Enum2Str,
+        Str2Enum,
+    };
+
+    namespace detail{
+        template <typename T, typename LT, typename = void>
+        struct hasFromLua : std::false_type{};
+
+        template <typename DataT, typename LuaT>
+        struct hasFromLua<DataT, LuaT, std::void_t<decltype(FromLua(std::declval<DataT&>(), std::declval<LuaT&>()))>> : std::true_type{};
+
+        template <typename E, typename = void>
+        struct hasEnumMap : std::false_type{};
+
+        template <typename E>
+        struct hasEnumMap<E, std::void_t<decltype(EnumMap(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))> > : std::true_type{};
+    }
+
+    enum class LuaValueType : int8_t {
+        Nil = LUA_TNIL,
+        Boolean	= LUA_TBOOLEAN,
+        Lightuserdata = LUA_TLIGHTUSERDATA,
+        Number = LUA_TNUMBER,
+        String = LUA_TSTRING,
+        Table = LUA_TTABLE,	
+        Function = LUA_TFUNCTION,
+        Userdata = LUA_TUSERDATA,
+        Thread = LUA_TTHREAD,
+        ROOT,
+        Unknown = -1,
+        Error = -2,
+    };
+
+    union LuaData{
+        bool boolean;
+        lua_Integer integer;
+        lua_Number floating;
+        std::string str;
+    };
+
+    typedef std::function<void(const std::string&)> LuaErrorHandler_t;
+
+    template <typename ValueTypeStack = std::stack<LuaValueType, std::vector<LuaValueType>>>
+    class LuaCfgBase{
+    public:
+
+        LuaCfgBase(){
+            m_type_stack.push(LuaValueType::Error);
+        }
+
+        LuaCfgBase(LuaCfgBase&& cfg)
+        {
+            m_error_cb = std::move(cfg.m_error_cb);
+            m_type_stack = std::move(cfg.m_type_stack);
+            L = cfg.L;
+            cfg.L = nullptr;
+        }
+
+        LuaCfgBase& operator=(LuaCfgBase&& cfg)
+        {
+            Close();
+            m_error_cb = std::move(cfg.m_error_cb);
+            m_type_stack = std::move(cfg.m_type_stack);
+            L = cfg.L;
+            cfg.L = nullptr;
+            return *this;
+        }
+
+        virtual ~LuaCfgBase() noexcept {
+            Close();
+        }
+
+        /*
+        template <typename T>
+        explicit LuaCfgBase(T& t){
+            *this = t.ToLua();
+        }
+            */
+
+        /**
+         * for string type
+         */
+        RetCode get_to(std::string& data)
+        {
+            return GetString(data);
+        }
+
+        /**
+         * for floating point type
+         */
+        template <typename T, std::enable_if_t<std::is_floating_point<T>::value, bool> = true>
+        RetCode get_to(T& data)
+        {
+            lua_Number temp_data;
+            RetCode ret = GetNumber(temp_data);
+            if(ret == RetCode::OK)
+                data = static_cast<T>(temp_data);
+            return ret;
+        }
+
+        /**
+         * for integer type, and, enums without EnumMap defined
+         */
+        template <typename T, std::enable_if_t<std::is_integral<T>::value || (std::is_enum<T>::value && !detail::hasEnumMap<T>::value), bool> = true>
+        RetCode get_to(T& data)
+        {
+            lua_Integer temp_data;
+            RetCode ret = GetInteger(temp_data);
+            if(ret == RetCode::OK)
+                data = static_cast<T>(temp_data);
+            return ret;
+        }
+
+        /**
+         * for enum type with EnumMap defined
+         */
+        template <typename T, std::enable_if_t<std::is_enum<T>::value && detail::hasEnumMap<T>::value, bool> = true>
+        RetCode get_to(T& data)
+        {
+            RetCode ret = RetCode::OK;
+            if(lua_isinteger(L, -1))
+            {
+                lua_Integer temp_data;
+                temp_data = lua_tointeger(L, -1);
+                data = static_cast<T>(temp_data);
+            }
+            else if(lua_isstring(L, -1))
+            {
+                size_t len;
+                const char* temp = lua_tolstring(L, -1, &len);
+                std::string temp_str(temp, len);
+                ret = EnumMap(data, temp_str, EnumStrQuery::Str2Enum);
+                if(ret != RetCode::OK)
+                    ret = RetCode::NotMatch;
+            }
+            else if(lua_isnil(L, -1))
+                ret = RetCode::NotFound;
+            else
+                ret = RetCode::TypeError;
+
+            lua_pop(L, 1);
+            m_type_stack.pop();
+            return ret;
+        }
+
+        template <typename T, std::enable_if_t<detail::hasFromLua<T, LuaCfgBase>::value, bool> = true>
+        void get_to(T& data)
+        {
+            FromLua(data, *this);
+            m_type_stack.pop();
+        }
+
+        template <typename T>
+        operator T()
+        {
+            T data;
+            get_to(data);
+            return std::move(data);
+        }
+
+        LuaCfgBase& at(const char* name)
+        {
+            switch(m_type_stack.top())
+            {
+            case LuaValueType::ROOT:
+                m_type_stack.push(GetGlobal2Stack(name));
+                break;
+            case LuaValueType::Table:
+                m_type_stack.push(GetTableEntry2Stack(name));
+                break;
+            default:
+                throw std::invalid_argument(std::string(name) + " is not a table entry : " + std::to_string(static_cast<int>(m_type_stack.top())));
+                break;
+            }
+            return *this;
+        }
+
+        LuaCfgBase& operator[](const char* name)
+        {
+            switch(m_type_stack.top())
+            {
+            case LuaValueType::ROOT:
+                m_type_stack.push(GetGlobal2Stack(name));
+                break;
+            case LuaValueType::Table:
+                m_type_stack.push(GetTableEntry2Stack(name));
+                break;
+            default:
+                throw std::invalid_argument(std::string(name) + " is not a table entry");
+                break;
+            }
+            return *this;
+        }
+
+        LuaValueType CurrentType()
+        {
+            return m_type_stack.top();
+        }
+
+    //lua operate
+        static LuaCfgBase LoadFile(const std::string& filepath, LuaErrorHandler_t error_handler = nullptr)
+        {
+            lua_State *L = luaL_newstate();
+
+            if (luaL_loadfilex(L, filepath.c_str(), nullptr) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
+            {
+                if (error_handler)
+                    error_handler("Load file \"" + filepath + "\" failed, " + lua_tostring(L, -1));
+                // lua_pop(L, 1);
+                lua_close(L);
+                return LuaCfgBase();
+            }
+
+            return LuaCfgBase(L);
+        }
+
+        static LuaCfgBase LoadBuffer(const char *buf, size_t len, LuaErrorHandler_t error_handler = nullptr)
+        {
+            lua_State *L = luaL_newstate();
+            if (luaL_loadbuffer(L, buf, len, "ignore") != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
+            {
+                if (error_handler)
+                    error_handler(std::string("Load buffer failed : ") + lua_tostring(L, -1));
+                lua_close(L);
+                return LuaCfgBase();
+            }
+            return LuaCfgBase(L);
+        }
+
+    protected:
+        void Close() noexcept
+        {
+            if(L){
+                lua_close(L);
+                L = nullptr;
+            }
+            if(!m_type_stack.empty())
+                m_type_stack = ValueTypeStack();
+        }
+
+        void SetErrorCb(const LuaErrorHandler_t& func) { m_error_cb = func; }
+
+        RetCode GetInteger(lua_Integer& data)
+        {
+            RetCode ret = RetCode::OK;
+            if(lua_isinteger(L, -1))
+                data = lua_tointeger(L, -1);
+            else if(lua_isnil(L, -1))
+                ret = RetCode::NotFound;
+            else
+                ret = RetCode::TypeError;
+
+            lua_pop(L, 1);
+            m_type_stack.pop();
+            return ret;
+        }
+
+        RetCode GetNumber(lua_Number& data)
+        {
+            auto ret = RetCode::OK;
+            if(lua_isnumber(L, -1))
+                data = lua_tonumber(L, -1);
+            else if(lua_isnil(L, -1))
+                ret = RetCode::NotFound;
+            else
+                ret = RetCode::TypeError;
+
+            lua_pop(L, 1);
+            m_type_stack.pop();
+            return ret;
+        }
+
+        RetCode GetString(std::string& data)
+        {
+            auto ret = RetCode::OK;
+            if(lua_isstring(L, -1))
+            {
+                size_t len;
+                const char* temp = lua_tolstring(L, -1, &len);
+                data.assign(temp, len);
+            }
+            else if(lua_isnil(L, -1))
+                ret = RetCode::NotFound;
+            else
+                ret = RetCode::TypeError;
+
+            lua_pop(L, 1);
+            m_type_stack.pop();
+            return ret;
+        }
+
+        LuaCfgBase& GetGlobalTable(const char* name)
+        {
+            if(GetGlobal2Stack(name) != LuaValueType::Table)
+            {
+                error(std::string("type error! get type : ") + lua_typename(L, lua_type(L, -1)));
+                lua_pop(L, 1);
+                return *this;
+            }
+            m_type_stack.push(LuaValueType::Table);
+            return *this;
+        }
+
+
+        LuaValueType GetTableEntry2Stack(const char* key_name)
+        {
+            if(lua_checkstack(L, 1))
+            {
+                lua_pushstring(L, key_name);
+                return static_cast<LuaValueType>(lua_gettable(L, -2));
+            }
+            else
+                throw std::bad_alloc();
+        }
+
+        LuaValueType GetGlobal2Stack(const char* name)
+        {
+            return static_cast<LuaValueType>(lua_getglobal(L, name));
+        }
+
+        /*
+        bool GetGlobal(const char* name, lua_Integer& data)
+        {
+            GetGlobal2Stack(name);
+            return GetInteger(data);
+        }
+
+        bool GetGlobal(const char* name, lua_Number& data)
+        {
+            GetGlobal2Stack(name);
+            return GetNumber(data);
+        }
+
+        bool GetGlobal(const char* name, std::string& data)
+        {
+            GetGlobal2Stack(name);
+            return GetString(data);
+        }
+
+        bool GetTable(const char* name, lua_Integer& data)
+        {
+            GetTableEntry2Stack(name);
+            return GetInteger(data);
+        }
+
+        bool GetTable(const char* name, lua_Number& data)
+        {
+            GetTableEntry2Stack(name);
+            return GetNumber(data);
+        }
+
+        bool GetTable(const char* name, std::string& data)
+        {
+            GetTableEntry2Stack(name);
+            return GetString(data);
+        }
+        bool GetTableEntry2Stack(const std::string& name, int type)
+        {
+            lua_pushstring(L, name.c_str());
+            if(lua_gettable(L, -2) != type)
+            {
+                error("get table entry \"" + name + "\" failed: get " + lua_typename(L, lua_type(L, -1)));
+                lua_pop(L, 1);
+                return false;
+            }
+            return true;
+        }
+
+        bool GetGlobal2Stack(const std::string& name, int type)
+        {
+            if(lua_getglobal(L, name.c_str()) != type)
+            {
+                error("get global \"" + name + "\" failed: get " + lua_typename(L, lua_type(L, -1)));
+                lua_pop(L, 1);
+                return false;
+            }
+            return true;
+        }
+        */
+
+    private:
+        LuaErrorHandler_t m_error_cb = [](const std::string& err){
+                std::cout << "error : " << err << std::endl;
+            };
+
+        void error(const std::string& err) { if(m_error_cb) m_error_cb(err); }
+
+    private:
+        friend class LuaHandler;
+        LuaCfgBase(lua_State* l) : L(l){
+            m_type_stack.push(LuaValueType::ROOT);
+        }
+        LuaCfgBase(const LuaCfgBase&) = delete;
+        LuaCfgBase& operator=(const LuaCfgBase&) = delete;
+
+    private:
+        lua_State *L = nullptr;
+        ValueTypeStack m_type_stack;
+    };
+}
+
+namespace gz_cfgio{//namespace begin
+
+    template <typename >
+    struct isLuaCfgBase : std::false_type{};
+
+    template <typename T>
+    struct isLuaCfgBase<LuaCfgBase<T>> : std::true_type{};
+
+    using LuaCfg = LuaCfgBase<>;
+
+}//namespace gz_cfgio end
+
+#define FromLuaFunc(m) cfg.at(#m).get_to(d.m)
+#define GZ_CFGIO_LUA_DEFINE_BRIDGE_intrusive(TYPE, ...) \
+    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
+    friend void FromLua(TYPE& d, Cfg& cfg){GZ_LOOP_CALL(FromLuaFunc, __VA_ARGS__);}
+
+#define GZ_CFGIO_LUA_DEFINE_BRIDGE(TYPE, ...) \
+    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
+    void FromLua(TYPE& d, Cfg& cfg){GZ_LOOP_CALL(FromLuaFunc, __VA_ARGS__);}
+
+#define GZ_CFGIO_LUA_DEFINE_ENUMSTR(ETYPE, ...) \
+    inline gz_cfgio::RetCode EnumMap(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
+        static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
+        static const std::pair<ETYPE, const char*> maps[] = __VA_ARGS__;    \
+        if(dir == gz_cfgio::EnumStrQuery::Str2Enum) { \
+            auto it = std::find_if(std::begin(maps), std::end(maps), [s](const std::pair<ETYPE, const char*>& i)->bool{ return s == i.second;}); \
+            if(it != std::end(maps)) { e = it->first; return gz_cfgio::RetCode::OK; }  \
+            else return gz_cfgio::RetCode::NotFound;    \
+        } else {   \
+            auto it = std::find_if(std::begin(maps), std::end(maps), [e](const std::pair<ETYPE, const char*>& i)->bool{ return e == i.first;}); \
+            if(it != std::end(maps)) { s = it->second; return gz_cfgio::RetCode::OK; }  \
+            else return gz_cfgio::RetCode::NotFound;    \
+        }  \
+    }
+
+    /*
+#define GZ_DEFINE_CFGIO_LUA_ENUM_STR(ENUMTYPE, ...) \
+    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
+    inline void FromLua(ENUMTYPE& d, Cfg& cfg){                                           \
+        static_assert(std::is_enum(ENUMTYPE)::value, #ENUMTYPE " is not an enum!");       \
+        if(cfg.at(#d).CurrentType() == gz_cfgio::LuaValueType::Number) cfg.get_to(d)
+        static const std::pair<ENUMTYPE, const char*> maps[] = __VA_ARGS__;               \
+        for(int i = 0; i < sizeof(maps)/sizeof(maps[0]); i++){
+            if(d == maps[i].first && maps[i].second)
+        }
+    }
+        */
+
+#endif //INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
