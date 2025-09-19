@@ -49,8 +49,7 @@ namespace gz_cfgio{
         Userdata = LUA_TUSERDATA,
         Thread = LUA_TTHREAD,
         ROOT,
-        Unknown = -1,
-        Error = -2,
+        NONE = -1,
     };
 
     union LuaData{
@@ -65,10 +64,43 @@ namespace gz_cfgio{
     template <typename ValueTypeStack = std::stack<LuaValueType, std::vector<LuaValueType>>>
     class LuaCfgBase{
     public:
-
-        LuaCfgBase(){
-            m_type_stack.push(LuaValueType::Error);
+        static LuaCfgBase CreateEmptyCfg(LuaErrorHandler_t error_handler = nullptr)
+        {
+            lua_State *L = luaL_newstate();
+            return LuaCfgBase(L);
         }
+
+        static LuaCfgBase LoadFile(const std::string& filepath, LuaErrorHandler_t error_handler = nullptr)
+        {
+            lua_State *L = luaL_newstate();
+
+            if (luaL_loadfilex(L, filepath.c_str(), nullptr) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
+            {
+                if (error_handler)
+                    error_handler("Load file \"" + filepath + "\" failed, " + lua_tostring(L, -1));
+                // lua_pop(L, 1);
+                lua_close(L);
+                return LuaCfgBase();
+            }
+
+            return LuaCfgBase(L);
+        }
+
+        static LuaCfgBase LoadBuffer(const char *buf, size_t len, LuaErrorHandler_t error_handler = nullptr)
+        {
+            lua_State *L = luaL_newstate();
+            if (luaL_loadbuffer(L, buf, len, "ignore") != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
+            {
+                if (error_handler)
+                    error_handler(std::string("Load buffer failed : ") + lua_tostring(L, -1));
+                lua_close(L);
+                return LuaCfgBase();
+            }
+            return LuaCfgBase(L);
+        }
+
+    public:
+        LuaCfgBase(){}
 
         LuaCfgBase(LuaCfgBase&& cfg)
         {
@@ -146,7 +178,7 @@ namespace gz_cfgio{
                 temp_data = lua_tointeger(L, -1);
                 data = static_cast<T>(temp_data);
             }
-            else if(lua_isstring(L, -1))
+            else if(CurrentType() == LuaValueType::String) //instead of lua_isstring() for the same reason in get_to<string>
             {
                 size_t len;
                 const char* temp = lua_tolstring(L, -1, &len);
@@ -160,16 +192,20 @@ namespace gz_cfgio{
             else
                 ret = RetCode::TypeError;
 
-            lua_pop(L, 1);
-            m_type_stack.pop();
+            DoDisgardTop();
             return ret;
         }
 
+        /**
+         * for struct, class etc.
+         */
         template <typename T, std::enable_if_t<detail::hasFromLua<T, LuaCfgBase>::value, bool> = true>
-        void get_to(T& data)
+        RetCode get_to(T& data)
         {
-            FromLua(data, *this);
-            m_type_stack.pop();
+            FromLua(data, *this);//todo consider if return a code from FromLua
+            if(m_type_stack.top() == LuaValueType::Table)
+                DoDisgardTop();
+            return RetCode::OK;
         }
 
         template <typename T>
@@ -216,37 +252,18 @@ namespace gz_cfgio{
 
         LuaValueType CurrentType()
         {
-            return m_type_stack.top();
+            return m_type_stack.empty() ? LuaValueType::NONE : m_type_stack.top();
         }
 
-    //lua operate
-        static LuaCfgBase LoadFile(const std::string& filepath, LuaErrorHandler_t error_handler = nullptr)
-        {
-            lua_State *L = luaL_newstate();
-
-            if (luaL_loadfilex(L, filepath.c_str(), nullptr) != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
-            {
-                if (error_handler)
-                    error_handler("Load file \"" + filepath + "\" failed, " + lua_tostring(L, -1));
-                // lua_pop(L, 1);
-                lua_close(L);
-                return LuaCfgBase();
-            }
-
-            return LuaCfgBase(L);
+        int CurrentDataCountInStack() noexcept{
+            return L ? lua_gettop(L) : 0;
         }
 
-        static LuaCfgBase LoadBuffer(const char *buf, size_t len, LuaErrorHandler_t error_handler = nullptr)
-        {
-            lua_State *L = luaL_newstate();
-            if (luaL_loadbuffer(L, buf, len, "ignore") != LUA_OK || lua_pcall(L, 0, 0, 0) != LUA_OK)
+        void DisgardCurrent() noexcept {
+            if(CurrentDataCountInStack() > 0)
             {
-                if (error_handler)
-                    error_handler(std::string("Load buffer failed : ") + lua_tostring(L, -1));
-                lua_close(L);
-                return LuaCfgBase();
+                DoDisgardTop();
             }
-            return LuaCfgBase(L);
         }
 
     protected:
@@ -262,6 +279,11 @@ namespace gz_cfgio{
 
         void SetErrorCb(const LuaErrorHandler_t& func) { m_error_cb = func; }
 
+        void DoDisgardTop() noexcept {
+            lua_pop(L, 1);
+            m_type_stack.pop();
+        }
+
         RetCode GetInteger(lua_Integer& data)
         {
             RetCode ret = RetCode::OK;
@@ -272,8 +294,7 @@ namespace gz_cfgio{
             else
                 ret = RetCode::TypeError;
 
-            lua_pop(L, 1);
-            m_type_stack.pop();
+            DoDisgardTop();
             return ret;
         }
 
@@ -287,15 +308,15 @@ namespace gz_cfgio{
             else
                 ret = RetCode::TypeError;
 
-            lua_pop(L, 1);
-            m_type_stack.pop();
+            DoDisgardTop();
             return ret;
         }
 
         RetCode GetString(std::string& data)
         {
             auto ret = RetCode::OK;
-            if(lua_isstring(L, -1))
+            //for Number can be trade as string, (lua_isstring return true), identify type by CurrentType() instead of lua_isstring
+            if(CurrentType() == LuaValueType::String)
             {
                 size_t len;
                 const char* temp = lua_tolstring(L, -1, &len);
@@ -306,8 +327,7 @@ namespace gz_cfgio{
             else
                 ret = RetCode::TypeError;
 
-            lua_pop(L, 1);
-            m_type_stack.pop();
+            DoDisgardTop();
             return ret;
         }
 
@@ -322,7 +342,6 @@ namespace gz_cfgio{
             m_type_stack.push(LuaValueType::Table);
             return *this;
         }
-
 
         LuaValueType GetTableEntry2Stack(const char* key_name)
         {
@@ -442,6 +461,8 @@ namespace gz_cfgio{//namespace begin
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
     void FromLua(TYPE& d, Cfg& cfg){GZ_LOOP_CALL(FromLuaFunc, __VA_ARGS__);}
 
+//#define GZ_CFGIO_LUA_DEFINE_NONSTRICT_BRIDGE(TYPE, ...) \
+
 #define GZ_CFGIO_LUA_DEFINE_ENUMSTR(ETYPE, ...) \
     inline gz_cfgio::RetCode EnumMap(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
         static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
@@ -456,18 +477,5 @@ namespace gz_cfgio{//namespace begin
             else return gz_cfgio::RetCode::NotFound;    \
         }  \
     }
-
-    /*
-#define GZ_DEFINE_CFGIO_LUA_ENUM_STR(ENUMTYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    inline void FromLua(ENUMTYPE& d, Cfg& cfg){                                           \
-        static_assert(std::is_enum(ENUMTYPE)::value, #ENUMTYPE " is not an enum!");       \
-        if(cfg.at(#d).CurrentType() == gz_cfgio::LuaValueType::Number) cfg.get_to(d)
-        static const std::pair<ENUMTYPE, const char*> maps[] = __VA_ARGS__;               \
-        for(int i = 0; i < sizeof(maps)/sizeof(maps[0]); i++){
-            if(d == maps[i].first && maps[i].second)
-        }
-    }
-        */
 
 #endif //INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_

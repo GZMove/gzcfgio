@@ -1,3 +1,4 @@
+#include <fstream>
 #include "cfg_with_lua.hpp"
 #include <gtest/gtest.h>
 
@@ -5,7 +6,8 @@ namespace test_cfg_lua{
 
     using namespace std;
     using namespace gz_cfgio;
-    TEST(CfgLuaContentTestA, Loadbuf)
+    const auto err_handler = [](const string& err){ cout << err << endl; };
+    TEST(CfgLuaTestLoad, LoadBuf)
     {
         const char* buf = R"(
             a = 1
@@ -20,10 +22,215 @@ namespace test_cfg_lua{
             b 44
         )";
 
-        auto cfg1 = gz_cfgio::LuaCfg::LoadBuffer(buf, strlen(buf), nullptr);
-        EXPECT_EQ(cfg1.CurrentType(), LuaValueType::Error);
+        auto cfg1 = gz_cfgio::LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
+        EXPECT_EQ(cfg1.CurrentType(), LuaValueType::NONE);
+
+        //todo binary buffer
     }
 
+    TEST(CfgLuaTestLoad, LoadFile)
+    {
+        const char* buf = "a = 1\n b = 2.0\n --this is a comment\n c = 'string'";
+        const char* lua_file = "./test.lua";
+        ofstream ofs(lua_file);
+        ofs.write(buf, strlen(buf));
+        ofs.close();
+
+        auto cfg = gz_cfgio::LuaCfg::LoadFile(lua_file);
+        EXPECT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+
+        buf = R"(
+            a 33
+            b 44
+        )";
+        const char* lua_file_err = "./test_err.lua";
+        ofstream ofs1(lua_file_err);
+        ofs1.write(buf, strlen(buf));
+        ofs1.close();
+        auto cfg1 = gz_cfgio::LuaCfg::LoadFile(lua_file_err, err_handler);
+        EXPECT_EQ(cfg1.CurrentType(), LuaValueType::NONE);
+    }
+
+    TEST(CfgLuaTestLoad, EmptyCfg)
+    {
+        auto cfg = LuaCfg::CreateEmptyCfg(err_handler);
+        cfg.at("aaa");
+        ASSERT_EQ(cfg.CurrentType(), LuaValueType::Nil);
+        cfg.DisgardCurrent();
+        ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+        //TODO insert sth.
+    }
+
+    TEST(LuaCfgTest, ConstructEtc)
+    {
+        LuaCfg cfg;
+        EXPECT_EQ(cfg.CurrentType(), LuaValueType::NONE);
+
+        lua_State* L = nullptr;
+        //not allowed
+        //LuaCfg cfg1(cfg);
+        //LuaCfg cfg2 = cfg;
+        //LuaCfg cfg3(L);
+
+        LuaCfg cfg4(std::move(cfg));
+        EXPECT_EQ(cfg4.CurrentType(), LuaValueType::NONE);
+
+        cfg4 = LuaCfg::CreateEmptyCfg();
+        EXPECT_EQ(cfg4.CurrentType(), LuaValueType::ROOT);
+    }
+
+    struct InnerType0{
+        int iia;
+        double iib;
+    };
+    GZ_CFGIO_LUA_DEFINE_BRIDGE(InnerType0, iia, iib);
+    struct InnerType{
+        int ia;
+        double ib;
+        InnerType0 ic;
+    };
+
+    GZ_CFGIO_LUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
+
+    enum EInner{
+        ei_0,
+        ei_1,
+    };
+    struct AllTypes{
+        int a;
+        double b;
+        float c;
+        string d;
+        char e;
+        InnerType f;
+        EInner g;
+        //todo array type
+    };
+
+    GZ_CFGIO_LUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g);
+
+    ////////////////////////////////////////////////////////
+    // Test from
+    class LuaCfgTestFrom : public testing::Test{
+    protected:
+        void SetUp() override{
+        const char* buf = R"(a = 1 b=1.23456 c=1.23 d="alltypes's d" e=0x6a
+        f={
+            ia=2,
+            ib=2.34567,
+            ic={
+                iia = 3,
+                iib = 3.45678
+            }
+        }
+        g = 1)";
+
+        cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
+        ASSERT_NE(cfg.CurrentType(), LuaValueType::NONE);
+        }
+
+        LuaCfg cfg;
+    };
+    //at() && stack check
+    TEST_F(LuaCfgTestFrom, At)
+    {
+        ASSERT_EQ(cfg.at("a").CurrentType(), LuaValueType::Number);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 1);
+        cfg.DisgardCurrent();
+        ASSERT_EQ(cfg.at("b").CurrentType(), LuaValueType::Number);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 1);
+        cfg.DisgardCurrent();
+        ASSERT_EQ(cfg.at("d").CurrentType(), LuaValueType::String);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 1);
+        cfg.DisgardCurrent();
+        ASSERT_EQ(cfg.at("f").CurrentType(), LuaValueType::Table);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 1);
+        ASSERT_EQ(cfg.at("ia").CurrentType(), LuaValueType::Number);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 2);
+        cfg.DisgardCurrent();
+        cfg.DisgardCurrent();
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+        
+        AllTypes at;
+        ASSERT_EQ(cfg.at("a").get_to(at.a), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(at.a, 1);
+    }
+
+    // [] && stack check
+    TEST_F(LuaCfgTestFrom, Operator0)
+    {
+
+    }
+
+    //get_to && stack check
+    TEST_F(LuaCfgTestFrom, GetTo)
+    {
+        AllTypes at;
+        ASSERT_EQ(cfg.at("a").get_to(at.a), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("b").get_to(at.b), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("d").get_to(at.d), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("f").get_to(at.f), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+
+        //integer
+        int i;
+        ASSERT_EQ(cfg.at("h").get_to(i), RetCode::NotFound);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("d").get_to(i), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("f").get_to(i), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+
+        //float
+        double d;
+        ASSERT_EQ(cfg.at("h").get_to(d), RetCode::NotFound);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("e").get_to(d), RetCode::OK);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("d").get_to(d), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("f").get_to(d), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+
+        //string
+        string s;
+        ASSERT_EQ(cfg.at("h").get_to(s), RetCode::NotFound);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("b").get_to(s), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+        ASSERT_EQ(cfg.at("f").get_to(s), RetCode::TypeError);
+        ASSERT_EQ(cfg.CurrentDataCountInStack(), 0);
+    }
+
+    //= && stack check
+    TEST_F(LuaCfgTestFrom, Operator1)
+    {
+
+    }
+
+    TEST_F(LuaCfgTestFrom, alltypes)
+    {
+        AllTypes alltest = cfg;
+        EXPECT_EQ(alltest.a, 1);
+        EXPECT_DOUBLE_EQ(alltest.b, 1.23456);
+        EXPECT_FLOAT_EQ(alltest.c, 1.23);
+        EXPECT_TRUE(alltest.d == "alltypes's d");
+        EXPECT_EQ(alltest.e, 0x6a);
+        EXPECT_EQ(alltest.f.ia, 2);
+        EXPECT_DOUBLE_EQ(alltest.f.ib, 2.34567);
+        EXPECT_EQ(alltest.f.ic.iia, 3);
+        EXPECT_DOUBLE_EQ(alltest.f.ic.iib, 3.45678);
+        EXPECT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+    }
+
+    //////////////////////////////////////////////////
+    //macro test
     class MacroTest
     {
     public:
@@ -52,7 +259,7 @@ namespace test_cfg_lua{
         GZ_CFGIO_LUA_DEFINE_BRIDGE_intrusive(MacroTest, inta, doubleb, floatc, stringd);
     };
 
-    class CfgLuaContentTest: public testing::Test{
+    class CfgLuaTestMacro: public testing::Test{
     protected:
         void SetUp() override
         {
@@ -69,7 +276,7 @@ namespace test_cfg_lua{
         LuaCfg cfg;
     };
 
-    TEST_F(CfgLuaContentTest, MacroTestA)
+    TEST_F(CfgLuaTestMacro, MacroTestA)
     {
         ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
         MacroTest t = cfg;
@@ -87,7 +294,7 @@ namespace test_cfg_lua{
 
     GZ_CFGIO_LUA_DEFINE_BRIDGE(MacroTest2, inta, doubleb, floatc, stringd);
     
-    TEST_F(CfgLuaContentTest, MacroTestB)
+    TEST_F(CfgLuaTestMacro, MacroTestB)
     {
         ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
         MacroTest2 t = cfg;
@@ -97,15 +304,16 @@ namespace test_cfg_lua{
         EXPECT_EQ(t.stringd, "abc");
     }
 
-    class CfgLuaEnumFromTest: public testing::Test{
+    /////////////////////////////////////////////////////////////////
+    //Enum Test
+    class CfgLuaTestEnum: public testing::Test{
     protected:
         void SetUp()override{
-            const char* buf = "etest = 1 \n eteststr = 'etest_5'";
-            cfg = LuaCfg::LoadBuffer(buf, strlen(buf), error_h);
+            const char* buf = "etest = 1 \n eteststr = 'etest_5' test0='nomatch' testdouble=1.123";
+            cfg = LuaCfg::LoadBuffer(buf, strlen(buf), [](const string& str){cout << str << endl;});
         }
 
         LuaCfg cfg;
-        LuaErrorHandler_t error_h = [](const string& str){cout << str << endl;};
     };
 
     enum ETest{
@@ -126,7 +334,7 @@ namespace test_cfg_lua{
         {etest_5, "etest_5"}
     })
 
-    TEST_F(CfgLuaEnumFromTest, EnumTest)
+    TEST_F(CfgLuaTestEnum, EnumTest)
     {
         ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
         ETest etest;
@@ -134,11 +342,21 @@ namespace test_cfg_lua{
         EXPECT_EQ(etest, etest_1);
     }
 
-    TEST_F(CfgLuaEnumFromTest, EnumStrTest)
+    TEST_F(CfgLuaTestEnum, EnumStrTest)
     {
         ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
         ETestStr etest;
-        cfg.at("eteststr").get_to(etest);
+        auto ret = cfg.at("eteststr").get_to(etest);
+        EXPECT_EQ(ret, RetCode::OK);
         EXPECT_EQ(etest, etest_5);
+
+        ret = cfg.at("test0").get_to(etest);
+        EXPECT_EQ(ret, RetCode::NotMatch);
+
+        ret = cfg.at("test1").get_to(etest);
+        EXPECT_EQ(ret, RetCode::NotFound);
+
+        ret = cfg.at("testdouble").get_to(etest);
+        EXPECT_EQ(ret, RetCode::TypeError);
     }
 }
