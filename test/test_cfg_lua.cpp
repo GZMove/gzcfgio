@@ -7,6 +7,7 @@ namespace test_cfg_lua{
     using namespace std;
     using namespace gz_cfgio;
     const auto err_handler = [](const string& err){ cout << err << endl; };
+
     TEST(CfgLuaTestLoad, LoadBuf)
     {
         const char* buf = R"(
@@ -83,18 +84,22 @@ namespace test_cfg_lua{
         int iia;
         double iib;
     };
-    GZ_CFGIO_LUA_DEFINE_BRIDGE(InnerType0, iia, iib);
+    GZCFGIOLUA_DEFINE_BRIDGE(InnerType0, iia, iib);
     struct InnerType{
         int ia;
         double ib;
         InnerType0 ic;
     };
 
-    GZ_CFGIO_LUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
+    GZCFGIOLUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
 
     enum EInner{
         ei_0,
         ei_1,
+    };
+    enum class ECTest{
+        ec_0,
+        ec_1,
     };
     struct AllTypes{
         int a;
@@ -104,10 +109,13 @@ namespace test_cfg_lua{
         char e;
         InnerType f;
         EInner g;
+        char sz[16];
+        double darr[3];
+        ECTest ec;
         //todo array type
     };
 
-    GZ_CFGIO_LUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g);
+    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, ec);
 
     ////////////////////////////////////////////////////////
     // Test from
@@ -123,7 +131,11 @@ namespace test_cfg_lua{
                 iib = 3.45678
             }
         }
-        g = 1)";
+        g = 1
+        sz = 'chararraytest00'
+        darr = {1.23, 3.14, 5.67}
+        ec = 1
+        )";
 
         cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
         ASSERT_NE(cfg.CurrentType(), LuaValueType::NONE);
@@ -227,6 +239,11 @@ namespace test_cfg_lua{
         EXPECT_EQ(alltest.f.ic.iia, 3);
         EXPECT_DOUBLE_EQ(alltest.f.ic.iib, 3.45678);
         EXPECT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+        EXPECT_TRUE(alltest.sz == string("chararraytest00"));
+        EXPECT_DOUBLE_EQ(alltest.darr[0], 1.23);
+        EXPECT_DOUBLE_EQ(alltest.darr[1], 3.14);
+        EXPECT_DOUBLE_EQ(alltest.darr[2], 5.67);
+        EXPECT_EQ(alltest.ec, ECTest::ec_1);
     }
 
     //////////////////////////////////////////////////
@@ -256,7 +273,7 @@ namespace test_cfg_lua{
         string stringd;
 
         public:
-        GZ_CFGIO_LUA_DEFINE_BRIDGE_intrusive(MacroTest, inta, doubleb, floatc, stringd);
+        GZCFGIOLUA_DEFINE_BRIDGE_intrusive(MacroTest, inta, doubleb, floatc, stringd)
     };
 
     class CfgLuaTestMacro: public testing::Test{
@@ -292,8 +309,8 @@ namespace test_cfg_lua{
         string stringd;
     };
 
-    GZ_CFGIO_LUA_DEFINE_BRIDGE(MacroTest2, inta, doubleb, floatc, stringd);
-    
+    GZCFGIOLUA_DEFINE_BRIDGE(MacroTest2, inta, doubleb, floatc, stringd)
+
     TEST_F(CfgLuaTestMacro, MacroTestB)
     {
         ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
@@ -304,6 +321,55 @@ namespace test_cfg_lua{
         EXPECT_EQ(t.stringd, "abc");
     }
 
+    class MacroTest3
+    {
+    public:
+        int inta;
+        double doubleb;
+        float floatcc;
+        string stringdd;
+    };
+
+    GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(MacroTest3, GZCFGIOLUA_GROUP_STRICT(inta, doubleb) GZCFGIOLUA_GROUP_NONSTRICT(floatcc, stringdd))
+
+    TEST_F(CfgLuaTestMacro, MacroTestC)
+    {
+        ASSERT_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+        const char* s = "do not be found";
+        MacroTest3 t{1, 1.23, 5.667, s};
+        EXPECT_EQ(RetCode::OK, cfg.get_to(t));
+        EXPECT_EQ(t.inta, 123);
+        EXPECT_DOUBLE_EQ(t.doubleb, 3.1415926);
+        EXPECT_FLOAT_EQ(5.667, t.floatcc);
+        EXPECT_TRUE(t.stringdd == s);
+
+        const char *buf = R"(
+            inta = 123.445
+            doubleb = 3.1415926
+            floatc = 3.14
+            stringd = 'abc'
+        )";
+
+        cfg = LuaCfg::LoadBuffer(buf, strlen(buf));
+        t = MacroTest3{1, 1.23, 5.667, s};
+        EXPECT_EQ(RetCode::TypeError, cfg.get_to(t));
+        
+        buf = R"(
+            inta = 123
+            doubleb = 3.1415926
+            floatcc = 3.14
+            stringdd = 'abc'
+        )";
+
+        cfg = LuaCfg::LoadBuffer(buf, strlen(buf));
+        t = MacroTest3{1, 1.23, 5.667, s};
+        EXPECT_EQ(RetCode::OK, cfg.get_to(t));
+        EXPECT_EQ(t.inta, 123);
+        EXPECT_DOUBLE_EQ(t.doubleb, 3.1415926);
+        EXPECT_FLOAT_EQ(3.14, t.floatcc);
+        EXPECT_TRUE(t.stringdd == "abc");
+    }
+    
     /////////////////////////////////////////////////////////////////
     //Enum Test
     class CfgLuaTestEnum: public testing::Test{
@@ -328,7 +394,7 @@ namespace test_cfg_lua{
         etest_5,
     };
 
-    GZ_CFGIO_LUA_DEFINE_ENUMSTR(ETestStr, {
+    GZCFGIOLUA_DEFINE_ENUMSTR(ETestStr, {
         {etest_3, "etest_3"},
         {etest_4, "etest_4"},
         {etest_5, "etest_5"}
