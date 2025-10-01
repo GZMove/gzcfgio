@@ -1,4 +1,5 @@
 #include <fstream>
+#define DEBUG 1
 #include "cfg_with_lua.hpp"
 #include <gtest/gtest.h>
 
@@ -111,11 +112,13 @@ namespace test_cfg_lua{
         EInner g;
         char sz[16];
         double darr[3];
+        vector<int> vec;
         ECTest ec;
+        array<int, 3> arr;
         //todo array type
     };
 
-    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, ec);
+    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr);
 
     ////////////////////////////////////////////////////////
     // Test from
@@ -133,8 +136,10 @@ namespace test_cfg_lua{
         }
         g = 1
         sz = 'chararraytest00'
-        darr = {1.23, 3.14, 5.67}
-        ec = 1
+        darr = {1.23, 3.14, 5.67};
+        vec = {3, 4, 0x10}
+        ec = 1;
+        arr = {4, 5, 6}
         )";
 
         cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
@@ -228,7 +233,14 @@ namespace test_cfg_lua{
 
     TEST_F(LuaCfgTestFrom, alltypes)
     {
-        AllTypes alltest = cfg;
+        AllTypes alltest;
+        auto ret = cfg.get_to(alltest);
+        if(ret != RetCode::OK)
+        {
+            cout << cfg.LastEntryName() << " : " << rc_to_str(ret) << endl;
+        }
+        ASSERT_EQ(ret, RetCode::OK);
+
         EXPECT_EQ(alltest.a, 1);
         EXPECT_DOUBLE_EQ(alltest.b, 1.23456);
         EXPECT_FLOAT_EQ(alltest.c, 1.23);
@@ -243,7 +255,14 @@ namespace test_cfg_lua{
         EXPECT_DOUBLE_EQ(alltest.darr[0], 1.23);
         EXPECT_DOUBLE_EQ(alltest.darr[1], 3.14);
         EXPECT_DOUBLE_EQ(alltest.darr[2], 5.67);
+        ASSERT_EQ(alltest.vec.size(), 3);
+        EXPECT_EQ(alltest.vec[0], 3);
+        EXPECT_EQ(alltest.vec[1], 4);
+        EXPECT_EQ(alltest.vec[2], 0x10);
         EXPECT_EQ(alltest.ec, ECTest::ec_1);
+        EXPECT_EQ(alltest.arr[0], 4);
+        EXPECT_EQ(alltest.arr[1], 5);
+        EXPECT_EQ(alltest.arr[2], 6);
     }
 
     //////////////////////////////////////////////////

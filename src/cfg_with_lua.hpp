@@ -8,7 +8,9 @@
 #include <lua.hpp>
 #include <lauxlib.h>
 #include <functional>
+#include <vector>
 #include <stack>
+#include <algorithm>
 #include <iostream>
 #include <common_macro.h>
 
@@ -20,6 +22,20 @@ namespace gz_cfgio{
         NotMatch,
     };
 
+    const char* rc_to_str(RetCode rc)
+    {
+        static const char* maps[] = {
+            [static_cast<int>(RetCode::OK)] = "OK",
+            [static_cast<int>(RetCode::NotFound)] = "Not Found",
+            [static_cast<int>(RetCode::TypeError)] = "Type Error",
+            [static_cast<int>(RetCode::NotMatch)] = "Not Match",
+        };
+        int i = static_cast<int>(rc);
+        if( i > 0 && i < sizeof(maps)/sizeof(maps[0]))
+            return maps[static_cast<int>(rc)];
+        return "Invalid Return Code";
+    }
+
     enum class EnumStrQuery{
         Enum2Str,
         Str2Enum,
@@ -30,13 +46,46 @@ namespace gz_cfgio{
         struct hasFromLua : std::false_type{};
 
         template <typename DataT, typename LuaT>
-        struct hasFromLua<DataT, LuaT, std::enable_if_t<std::is_same<RetCode, decltype(FromLua(std::declval<DataT&>(), std::declval<LuaT&>()))>::value, void> > : std::true_type{};
+        struct hasFromLua<DataT, LuaT, 
+            std::enable_if_t<
+                std::is_same<
+                    RetCode, 
+                    decltype(FromLua(std::declval<DataT&>(), std::declval<LuaT&>()))
+                >::value,
+                void
+            >
+        > : std::true_type{};
 
         template <typename E, typename = void>
         struct hasEnumMap : std::false_type{};
 
         template <typename E>
-        struct hasEnumMap<E, std::void_t<decltype(EnumMap(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))> > : std::true_type{};
+        struct hasEnumMap<E, 
+            std::enable_if_t<
+                std::is_same<
+                    RetCode, 
+                    decltype(EnumMap(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
+                >::value,
+                void
+            >
+        > : std::true_type{};
+
+        template <typename Container, typename = void>
+        struct hasIterator : std::false_type{};
+
+        template <typename Container>
+        struct hasIterator<Container,
+            std::void_t<decltype(std::begin(std::declval<Container>()), std::end(std::declval<Container>()))>
+        > : std::true_type{};
+
+        /*
+        template<typename T, size_t N>
+        size_t ElementCount(T(&&arr)[N]){ return N; }
+
+        template<typename T, 
+            std::enable_if_t<
+                std::is_same<decltype(std::declval<T>().size()), T::>::value
+                */
     }
 
     enum class LuaValueType : int8_t {
@@ -128,7 +177,12 @@ namespace gz_cfgio{
         /**
          * for string type
          */
-        template <typename C, typename T, typename A, std::enable_if_t<!detail::hasFromLua<std::basic_string<C, T, A>, LuaCfgBase>::value, bool> = true>
+        template <typename C, typename T, typename A, 
+            std::enable_if_t<
+                !detail::hasFromLua<std::basic_string<C, T, A>, LuaCfgBase>::value,
+                bool
+            > = true
+        >
         RetCode get_to(std::basic_string<C, T, A>& data)
         {
             return GetString(data);
@@ -137,7 +191,13 @@ namespace gz_cfgio{
         /**
          * for floating point type
          */
-        template <typename T, std::enable_if_t<!detail::hasFromLua<T, LuaCfgBase>::value && std::is_floating_point<T>::value, bool> = true>
+        template <typename T, 
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && std::is_floating_point<T>::value,
+                bool
+            > = true
+        >
         RetCode get_to(T& data)
         {
             lua_Number temp_data;
@@ -150,7 +210,15 @@ namespace gz_cfgio{
         /**
          * for integer type, and, enums without EnumMap defined
          */
-        template <typename T, std::enable_if_t<!detail::hasFromLua<T, LuaCfgBase>::value && (std::is_integral<T>::value || (std::is_enum<T>::value && !detail::hasEnumMap<T>::value)), bool> = true>
+        template <typename T,
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value 
+                    && (std::is_integral<T>::value 
+                        || (std::is_enum<T>::value && !detail::hasEnumMap<T>::value)
+                    ), 
+                bool
+            > = true
+        >
         RetCode get_to(T& data)
         {
             lua_Integer temp_data;
@@ -163,7 +231,14 @@ namespace gz_cfgio{
         /**
          * for enum type with EnumMap defined
          */
-        template <typename T, std::enable_if_t<!detail::hasFromLua<T, LuaCfgBase>::value && std::is_enum<T>::value && detail::hasEnumMap<T>::value, bool> = true>
+        template <typename T,
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && std::is_enum<T>::value
+                    && detail::hasEnumMap<T>::value,
+                bool
+            > = true
+        >
         RetCode get_to(T& data)
         {
             RetCode ret = RetCode::OK;
@@ -194,7 +269,12 @@ namespace gz_cfgio{
         /**
          * for the types which have defined specific FromLua function
          */
-        template <typename T, std::enable_if_t<detail::hasFromLua<T, LuaCfgBase>::value, bool> = true>
+        template <typename T,
+            std::enable_if_t<
+                detail::hasFromLua<T, LuaCfgBase>::value,
+                bool
+            > = true
+        >
         RetCode get_to(T& data)
         {
             RetCode ret = FromLua(data, *this);
@@ -203,16 +283,58 @@ namespace gz_cfgio{
             return ret;
         }
 
-        template <typename T, int N, std::enable_if_t<!detail::hasFromLua<T[N], LuaCfgBase>::value, bool> = true>
+        /*
+        template<typename IteratorType,
+            std::enable_if_t<
+                std::is_same<typename std::iterator_traits<IteratorType>::iterator_category, std::random_access_iterator_tag>::value,
+                bool
+            > = true
+        >
+        RetCode get_to(IteratorType b, IteratorType e)
+        {
+            RetCode ret = RetCode::OK;
+            switch (CurrentType())
+            {
+            case LuaValueType::Table:
+            {
+                int table_len = luaL_len(L, -1);
+                for(int i = 1; b!= e && i <= table_len; b++, i++)
+                {
+                    //the index in lua table is started from 1
+                    auto temp_ret = at(i).get_to(*b);
+                    if (ret == RetCode::OK) // record the first error
+                        ret = temp_ret;
+                }
+                break;
+            }
+            case LuaValueType::Nil:
+                ret = RetCode::NotFound;
+                break;
+            default:
+                ret = RetCode::TypeError;
+                break;
+            }
+            DoDisgardTop();
+            return ret;
+        }
+            */
+
+        /**
+         * for array
+         */
+        template <typename T, size_t N,
+            std::enable_if_t<
+                !detail::hasFromLua<T[N], LuaCfgBase>::value,
+                bool
+            > = true
+        >
         RetCode get_to(T(&arr)[N])
         {
-            assert(L);
-            RetCode ret = RetCode::OK;
-
+            auto ret = RetCode::OK;
             switch (CurrentType())
             {
             case LuaValueType::String:
-                if (std::is_integral<T>::value)
+                if(std::is_integral<T>::value)
                 {
                     size_t len;
                     const char *temp = lua_tolstring(L, -1, &len);
@@ -226,33 +348,51 @@ namespace gz_cfgio{
                     ret = RetCode::TypeError;
                 break;
             case LuaValueType::Table:
-            {
-                int table_len = luaL_len(L, -1);
-                if (table_len > N)
-                    table_len = N;
-                for (int i = 0; i < table_len; i++)
-                {
-                    //the index in lua table is started from 1
-                    auto temp_ret = at(i+1).get_to(arr[i]);
-                    if (ret == RetCode::OK) // record the first error
-                        ret = temp_ret;
-                }
+                ret = Table2ArrayInplace(arr, [](size_t){ return N; });
                 break;
-            }
+            case LuaValueType::Nil:
+                ret = RetCode::NotFound;
+                break;
             default:
                 ret = RetCode::TypeError;
                 break;
             }
-
             DoDisgardTop();
             return ret;
+        }
+
+        template <typename T, size_t N,
+            std::enable_if_t<
+                !detail::hasFromLua<std::array<T, N>, LuaCfgBase>::value,
+                bool
+            > = true
+        >
+        RetCode get_to(std::array<T, N>& arr)
+        {
+            return GetArrayInplace(arr, [](size_t){ return N; });
+        }
+
+        /**
+         * for contianer which has reserve()
+         */
+        template <typename T, typename _Alloc,
+            std::enable_if_t<
+                !detail::hasFromLua<std::vector<T, _Alloc>, LuaCfgBase>::value,
+                bool
+            > = true
+        >
+        RetCode get_to(std::vector<T, _Alloc>& vec)
+        {
+            return GetArrayInplace(vec, [&vec](size_t len){ vec.resize(len); return len; });
         }
 
         template <typename T>
         operator T()
         {
             T data;
-            get_to(data);
+            auto ret = get_to(data);
+            if(ret != RetCode::OK)
+                error(std::string("get data failed : ") + rc_to_str(ret));
             return std::move(data);
         }
 
@@ -270,6 +410,9 @@ namespace gz_cfgio{
                 throw std::invalid_argument(std::string(name) + " is not a global variable or table entry : " + std::to_string(static_cast<int>(m_type_stack.top())));
                 break;
             }
+            #if DEBUG
+            m_last_entry = name;
+            #endif
             return *this;
         }
 
@@ -381,17 +524,12 @@ namespace gz_cfgio{
             return ret;
         }
 
-        LuaCfgBase& GetGlobalTable(const char* name)
+        #if DEBUG
+        const std::string& LastEntryName()
         {
-            if(GetGlobal2Stack(name) != LuaValueType::Table)
-            {
-                error(std::string("type error! get type : ") + lua_typename(L, lua_type(L, -1)));
-                lua_pop(L, 1);
-                return *this;
-            }
-            m_type_stack.push(LuaValueType::Table);
-            return *this;
+            return m_last_entry;
         }
+        #endif
 
     protected:
         void DoDisgardTop() noexcept {
@@ -426,6 +564,51 @@ namespace gz_cfgio{
             return static_cast<LuaValueType>(lua_getglobal(L, name));
         }
 
+        /**
+         * @param len_fix input table length, and return real need length
+         */
+        template<typename ARRAY>
+        RetCode Table2ArrayInplace(ARRAY& arr, std::function<size_t(size_t)> len_fix)
+        {
+            RetCode ret = RetCode::OK;
+            size_t len = luaL_len(L, -1);
+            size_t need_len = len_fix(len);
+            for (int i = 0; i < std::min(len, need_len); i++)
+            {
+                // the index in lua table is started from 1
+                RetCode temp_ret = at(i + 1).get_to(arr[i]);
+                if (temp_ret != RetCode::OK)
+                {
+                    if(temp_ret != RetCode::NotFound)//not found is not an error in nonstrict situation
+                        return ret;
+                    ret = RetCode::NotFound;
+                }
+            }
+            if(need_len > len)
+                return RetCode::NotFound;
+            return ret;
+        }
+
+        template<typename T>
+        RetCode GetArrayInplace(T& arr, std::function<size_t(size_t)> len_fix)
+        {
+            RetCode ret;
+            
+            switch(CurrentType())
+            {
+            case LuaValueType::Table:
+                ret = Table2ArrayInplace(arr, len_fix);
+                break;
+            case LuaValueType::Nil:
+                ret = RetCode::NotFound;
+                break;
+            default:
+                ret = RetCode::TypeError;
+                break;
+            }
+            DoDisgardTop();
+            return ret;
+        }
         /*
         bool GetGlobal(const char* name, lua_Integer& data)
         {
@@ -474,6 +657,18 @@ namespace gz_cfgio{
             return true;
         }
 
+        LuaCfgBase& GetGlobalTable(const char* name)
+        {
+            if(GetGlobal2Stack(name) != LuaValueType::Table)
+            {
+                error(std::string("type error! get type : ") + lua_typename(L, lua_type(L, -1)));
+                lua_pop(L, 1);
+                return *this;
+            }
+            m_type_stack.push(LuaValueType::Table);
+            return *this;
+        }
+
         bool GetGlobal2Stack(const std::string& name, int type)
         {
             if(lua_getglobal(L, name.c_str()) != type)
@@ -504,6 +699,9 @@ namespace gz_cfgio{
     private:
         lua_State *L = nullptr;
         ValueTypeStack m_type_stack;
+#if DEBUG
+        std::string m_last_entry;
+#endif
     };
 }
 
