@@ -1,4 +1,5 @@
 #include <fstream>
+#define DEBUG=1
 #include "cfg_with_lua.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
