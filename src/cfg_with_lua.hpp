@@ -10,6 +10,7 @@
 #include <functional>
 #include <vector>
 #include <stack>
+#include <array>
 #include <algorithm>
 #include <iostream>
 #include <common_macro.h>
@@ -25,10 +26,10 @@ namespace gz_cfgio{
     const char* rc_to_str(RetCode rc)
     {
         static const char* maps[] = {
-            [static_cast<int>(RetCode::OK)] = "OK",
-            [static_cast<int>(RetCode::NotFound)] = "Not Found",
-            [static_cast<int>(RetCode::TypeError)] = "Type Error",
-            [static_cast<int>(RetCode::NotMatch)] = "Not Match",
+            /*[static_cast<int>(RetCode::OK)] = */"OK",
+            /*[static_cast<int>(RetCode::NotFound)] = */ "Not Found",
+            /*[static_cast<int>(RetCode::TypeError)] = */ "Type Error",
+            /*[static_cast<int>(RetCode::NotMatch)] = */ "Not Match",
         };
         int i = static_cast<int>(rc);
         if( i > 0 && i < sizeof(maps)/sizeof(maps[0]))
@@ -145,7 +146,7 @@ namespace gz_cfgio{
     public:
         LuaCfgBase(){}
 
-        LuaCfgBase(LuaCfgBase&& cfg)
+        LuaCfgBase(LuaCfgBase&& cfg) noexcept
         {
             m_error_cb = std::move(cfg.m_error_cb);
             m_type_stack = std::move(cfg.m_type_stack);
@@ -153,7 +154,7 @@ namespace gz_cfgio{
             cfg.L = nullptr;
         }
 
-        LuaCfgBase& operator=(LuaCfgBase&& cfg)
+        LuaCfgBase& operator=(LuaCfgBase&& cfg) noexcept
         {
             Close();
             m_error_cb = std::move(cfg.m_error_cb);
