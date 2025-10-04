@@ -1,6 +1,14 @@
 #include <fstream>
 #define DEBUG 1
-#include "cfg_with_lua.hpp"
+#include <cfg_with_lua.hpp>
+#include <deque>
+#include <forward_list>
+#include <stack>
+#include <queue>
+#include <set>
+#include <map>
+#include <unordered_set>
+#include <unordered_map>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
@@ -13,13 +21,11 @@ namespace test_cfg_lua{
 
     TEST_CASE("Load buffer test")
     {
-        const char* buf = R"(
-            a = 1
-            b = 2.0
-            c = 'string'
-        )";
+        const char* buf = R"(a = 1; b = 2.0; c = 'string'; d = {1.1, 1.2, nil, 1.4, a=1, 1.6})";
         auto cfg = gz_cfgio::LuaCfg::LoadBuffer(buf, strlen(buf));
         CHECK_EQ(cfg.CurrentType(), LuaValueType::ROOT);
+		cfg.at("d");
+		cout << "size : " << cfg.CurrentSize() << endl;
 
         buf = R"(
             a 33
@@ -118,10 +124,19 @@ namespace test_cfg_lua{
         vector<int> vec;
         ECTest ec;
         array<int, 3> arr;
-        //todo array type
+        list<int> li;
+        deque<int> deq;
+        set<int> st;
+		multiset<int> mst;
+        unordered_set<int> ust;
+		unordered_multiset<int> umst;
+		stack<int> stk;
+		queue<int> que;
+		priority_queue<int> pque;
+		forward_list<int> flist;
     };
 
-    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr);
+    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr, li, deq, st, mst, ust, umst, stk, que, pque, flist)
 
     ////////////////////////////////////////////////////////
     // Test from
@@ -140,7 +155,16 @@ namespace test_cfg_lua{
         darr = {1.23, 3.14, 5.67};
         vec = {3, 4, 0x10}
         ec = 1;
-        arr = {4, 5, 6}
+        arr = {4, 5, 6}; li = {7, 8, 9}
+        deq = {10, 11, 12}
+        flist = {13, 14, 15}
+        st = {16, 17, 18}
+        mst = {16, 17, 18, 16}
+        ust = {19, 20, 20, 21}
+        umst = {19, 20, 20, 21}
+        stk = {22, 23, 24}
+        que = {25, 26, 27}
+        pque = {28, 29, 30}
         )";
 
         auto cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
@@ -210,6 +234,7 @@ namespace test_cfg_lua{
             REQUIRE_EQ(cfg.at("f").get_to(s), RetCode::TypeError);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 0);
 		}
+        //#alltypes
         SUBCASE("All type test")
         {
             AllTypes alltest;
@@ -238,6 +263,94 @@ namespace test_cfg_lua{
             CHECK_EQ(alltest.arr[0], 4);
             CHECK_EQ(alltest.arr[1], 5);
             CHECK_EQ(alltest.arr[2], 6);
+            REQUIRE_EQ(alltest.li.size(), 3);
+            auto it = alltest.li.begin();
+            CHECK_EQ(*(it++), 7);
+            CHECK_EQ(*(it++), 8);
+            CHECK_EQ(*it, 9);
+
+            // deque<int>
+            REQUIRE_EQ(alltest.deq.size(), 3);
+            CHECK_EQ(alltest.deq[0], 10);
+            CHECK_EQ(alltest.deq[1], 11);
+            CHECK_EQ(alltest.deq[2], 12);
+
+            // set<int>
+            REQUIRE_EQ(alltest.st.size(), 3);
+            CHECK(alltest.st.count(16));
+            CHECK(alltest.st.count(17));
+            CHECK(alltest.st.count(18));
+
+			// multiset<int>
+			REQUIRE_EQ(alltest.mst.size(), 4);
+			CHECK_EQ(alltest.mst.count(16), 2);
+			CHECK_EQ(alltest.mst.count(17), 1);
+			CHECK_EQ(alltest.mst.count(18), 1);
+
+			// unordered_set<int>
+			REQUIRE_EQ(alltest.ust.size(), 3);
+			CHECK(alltest.ust.count(19));
+			CHECK(alltest.ust.count(20));
+			CHECK(alltest.ust.count(21));
+
+			// unordered_multiset<int>
+			REQUIRE_EQ(alltest.umst.size(), 4);
+			CHECK_EQ(alltest.umst.count(19), 1);
+			CHECK_EQ(alltest.umst.count(20), 2);
+			CHECK_EQ(alltest.umst.count(21), 1);
+
+            // stack<int>
+            {
+                std::vector<int> stk_vec;
+                auto stk_copy = alltest.stk;
+                while (!stk_copy.empty()) {
+                    stk_vec.push_back(stk_copy.top());
+                    stk_copy.pop();
+                }
+                REQUIRE_EQ(stk_vec.size(), 3);
+                // 注意stack是后进先出，Lua表顺序会反转
+                CHECK_EQ(stk_vec[0], 24);
+                CHECK_EQ(stk_vec[1], 23);
+                CHECK_EQ(stk_vec[2], 22);
+            }
+
+            // queue<int>
+            {
+                std::vector<int> que_vec;
+                auto que_copy = alltest.que;
+                while (!que_copy.empty()) {
+                    que_vec.push_back(que_copy.front());
+                    que_copy.pop();
+                }
+                REQUIRE_EQ(que_vec.size(), 3);
+                CHECK_EQ(que_vec[0], 25);
+                CHECK_EQ(que_vec[1], 26);
+                CHECK_EQ(que_vec[2], 27);
+            }
+
+            // priority_queue<int>
+            {
+                std::vector<int> pque_vec;
+                auto pque_copy = alltest.pque;
+                while (!pque_copy.empty()) {
+                    pque_vec.push_back(pque_copy.top());
+                    pque_copy.pop();
+                }
+                REQUIRE_EQ(pque_vec.size(), 3);
+                // priority_queue是最大堆，顺序为从大到小
+                CHECK_EQ(pque_vec[0], 30);
+                CHECK_EQ(pque_vec[1], 29);
+                CHECK_EQ(pque_vec[2], 28);
+            }
+
+            // forward_list<int>
+            {
+                std::vector<int> flist_vec(alltest.flist.begin(), alltest.flist.end());
+                REQUIRE_EQ(flist_vec.size(), 3);
+                CHECK_EQ(flist_vec[0], 13);
+                CHECK_EQ(flist_vec[1], 14);
+                CHECK_EQ(flist_vec[2], 15);
+            }
         }
     }
 
@@ -409,6 +522,23 @@ namespace test_cfg_lua{
             ret = cfg.at("testdouble").get_to(etest);
             CHECK_EQ(ret, RetCode::TypeError);
         }
+    }
+    //////////////////////////////////////////////////////////////////////////
+	//operator T() test
+    class NonDefaultConT {
+    public:
+        NonDefaultConT() = default;
+        //NonDefaultConT(int a) : a_(a) {}
+		int a_;
+    };
+
+	GZCFGIOLUA_DEFINE_BRIDGE(NonDefaultConT, a_)
+
+    TEST_CASE("operator T test")
+    {
+		auto cfg = LuaCfg::LoadBuffer("a_ = 42", strlen("a_ = 42"));
+        NonDefaultConT t = cfg;
+		CHECK_EQ(t.a_, 42);
     }
 }
 

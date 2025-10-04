@@ -72,21 +72,42 @@ namespace gz_cfgio{
         > : std::true_type{};
 
         template <typename Container, typename = void>
-        struct hasIterator : std::false_type{};
+        struct has_insert: std::false_type{};
 
-        template <typename Container>
-        struct hasIterator<Container,
-            std::void_t<decltype(std::begin(std::declval<Container>()), std::end(std::declval<Container>()))>
+        template <typename C>
+        struct has_insert<C,
+            std::void_t<decltype(std::declval<C>().insert(std::declval<C>().end(), std::declval<C::value_type>()))>
         > : std::true_type{};
 
-        /*
-        template<typename T, size_t N>
-        size_t ElementCount(T(&&arr)[N]){ return N; }
+        template <typename Container, typename = void>
+        struct has_push: std::false_type{};
 
-        template<typename T, 
+        template <typename Container>
+        struct has_push<Container,
+            std::void_t<decltype(std::declval<Container>().push(std::declval<Container::value_type>()))>
+        > : std::true_type{};
+
+        template <typename Container, typename = void>
+        struct has_insert_after: std::false_type{};
+
+        template <typename C>
+        struct has_insert_after<C,
             std::enable_if_t<
-                std::is_same<decltype(std::declval<T>().size()), T::>::value
-                */
+                std::is_same<typename C::iterator, 
+                    decltype(std::declval<C>().insert_after(std::declval<C>().before_begin(), std::declval<C::value_type>()))
+                >::value,
+                void
+            >
+        > : std::true_type{};
+
+		template <typename Container, typename = void>
+		struct couldFillInplace : std::false_type {};
+
+		template <typename C>
+        struct couldFillInplace<C,
+			std::void_t<decltype(std::declval<C>().resize(std::declval<typename C::size_type>()), 
+                std::declval<C>()[0]=std::declval<C::value_type>())>
+		> : std::true_type {};
     }
 
     enum class LuaValueType : int8_t {
@@ -374,21 +395,71 @@ namespace gz_cfgio{
         }
 
         /**
-         * for contianer which has reserve()
+         * for vector, inplace_vector ...
          */
-        template <typename T, typename _Alloc,
+        template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<std::vector<T, _Alloc>, LuaCfgBase>::value,
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && detail::couldFillInplace<T>::value,
                 bool
             > = true
         >
-        RetCode get_to(std::vector<T, _Alloc>& vec)
+        RetCode get_to(T& c)
         {
-            return GetArrayInplace(vec, [&vec](size_t len){ vec.resize(len); return len; });
+            return GetSimpleContainerInplace(c);
         }
 
-        template <typename T>
-        operator T()
+        /**
+		 * for containers with insert method
+         */
+        template <typename T,
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && !detail::couldFillInplace<T>::value
+			        && detail::has_insert<T>::value,
+                bool
+			> = true
+        >
+        RetCode get_to(T& c)
+        {
+			return GetSimpleContainer(c, [&c](typename T::value_type&& v) { c.insert(c.end(), v); });
+		}
+
+        template <typename T,
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && !detail::couldFillInplace<T>::value
+			        && !detail::has_insert<T>::value
+			        && detail::has_push<T>::value,
+                bool
+			> = true
+        >
+        RetCode get_to(T& c)
+        {
+			return GetSimpleContainer(c, [&c](typename T::value_type&& v) { c.push(v); });
+        }
+
+        template <typename T,
+            std::enable_if_t<
+                !detail::hasFromLua<T, LuaCfgBase>::value
+                    && !detail::couldFillInplace<T>::value
+			        && !detail::has_insert<T>::value
+			        && !detail::has_push<T>::value
+			        && detail::has_insert_after<T>::value,
+                bool
+			> = true
+        >
+        RetCode get_to(T& c)
+        {
+			auto it = c.before_begin();
+			return GetSimpleContainer(c, [&c, &it](typename T::value_type&& v) { it = c.insert_after(it, v); });
+		}
+
+        template <typename T,
+            std::enable_if_t < std::is_default_constructible<T>::value,
+            bool> = true
+        > 
+		auto get() -> decltype(std::declval<LuaCfgBase<typename ValueTypeStack>>().get_to(std::declval<T&>()), T())
         {
             T data;
             auto ret = get_to(data);
@@ -396,6 +467,30 @@ namespace gz_cfgio{
                 error(std::string("get data failed : ") + rc_to_str(ret));
             return std::move(data);
         }
+
+        template <typename T>
+        operator T()
+        {
+            return get<T>();
+        }
+
+        /*
+        template <typename T,
+			std::enable_if_t<!std::is_default_constructible<T>::value, bool> = true
+        >
+        operator T()
+        {
+            #error("Type is not default constructible, cannot use operator T(), try get_to instead");
+			return T();
+        }
+        */
+
+        size_t CurrentSize() noexcept
+        {
+            if(CurrentType() == LuaValueType::Table)
+                return luaL_len(L, -1);
+            return 0;
+		}
 
         LuaCfgBase& at(const char* name)
         {
@@ -590,8 +685,9 @@ namespace gz_cfgio{
             return ret;
         }
 
-        template<typename T>
-        RetCode GetArrayInplace(T& arr, std::function<size_t(size_t)> len_fix)
+        /*
+        template<typename T, typename DO_FUN, typename OP>
+        RetCode GetTableFlow(T& arr, std::function<size_t(size_t)> len_fix)
         {
             RetCode ret;
             
@@ -609,6 +705,83 @@ namespace gz_cfgio{
             }
             DoDisgardTop();
             return ret;
+        }
+        */
+        template<typename T, typename DO_FUN, typename OP>
+        RetCode GetTableFlow(T& arr, DO_FUN do_fun, OP op)
+        {
+            RetCode ret;
+            
+            switch(CurrentType())
+            {
+            case LuaValueType::Table:
+                ret = do_fun(arr, op);
+                break;
+            case LuaValueType::Nil:
+                ret = RetCode::NotFound;
+                break;
+            default:
+                ret = RetCode::TypeError;
+                break;
+            }
+            DoDisgardTop();
+            return ret;
+        }
+
+        template <typename T>
+        RetCode GetArrayInplace(T& arr, std::function<size_t(size_t)> len_fix)
+        {
+            using namespace std::placeholders;
+            return GetTableFlow(arr, std::bind(&LuaCfgBase::Table2ArrayInplace<T>, this, _1, _2), len_fix);
+		}
+
+		template <typename T, typename OP>
+        RetCode FillSimpleContainerFromTable(T& container, OP op)
+        {
+			int table_len = luaL_len(L, -1);
+			for (int i = 1; i <= table_len; i++)
+			{
+				typename T::value_type val;
+				auto temp_ret = at(i).get_to(val);
+				if (temp_ret == RetCode::OK)
+                    op(std::move(val));
+				else if (temp_ret != RetCode::NotFound)//not found will be ignored
+                    return temp_ret;
+			}
+			return RetCode::OK;
+        }
+
+		template <typename T, typename OP>
+        RetCode GetSimpleContainer(T& c, OP op)
+        {
+            using namespace std::placeholders;
+            return GetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
+        }
+
+        template <typename T, typename OP,
+            std::enable_if_t <
+			    detail::couldFillInplace<T>::value,
+                bool
+            > = true
+        >
+        RetCode FillSimpleContainerInplace(T& container, OP op)
+        {
+			int table_len = luaL_len(L, -1);
+			container.resize(table_len);
+			for (int i = 0; i < table_len; i++)
+			{
+				auto temp_ret = at(i+1).get_to(container[i]);
+				if (temp_ret != RetCode::OK && temp_ret != RetCode::NotFound)//not found will be ignored
+                    return temp_ret;
+			}
+			return RetCode::OK;
+        }
+
+		template <typename T>
+        RetCode GetSimpleContainerInplace(T& c)
+        {
+            using namespace std::placeholders;
+            return GetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerInplace<T, void*>, this, _1, _2), nullptr);
         }
         /*
         bool GetGlobal(const char* name, lua_Integer& data)
