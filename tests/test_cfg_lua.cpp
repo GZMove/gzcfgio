@@ -134,9 +134,19 @@ namespace test_cfg_lua{
 		queue<int> que;
 		priority_queue<int> pque;
 		forward_list<int> flist;
+        map<int, int> m;
+		multimap<int, int> mm;
+		unordered_map<int, int> um;
+		unordered_multimap<int, int> umm;
+        
+        map<string, int> m_s;
+		multimap<string, int> mm_s;
+		unordered_map<string, int> um_s;
+		unordered_multimap<string, int> umm_s;
     };
 
-    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr, li, deq, st, mst, ust, umst, stk, que, pque, flist)
+    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr, li, deq, st, 
+        mst, ust, umst, stk, que, pque, flist, m, mm, um, umm, m_s, mm_s, um_s, umm_s)
 
     ////////////////////////////////////////////////////////
     // Test from
@@ -153,18 +163,26 @@ namespace test_cfg_lua{
         g = 1
         sz = 'chararraytest00'
         darr = {1.23, 3.14, 5.67};
-        vec = {3, 4, 0x10}
+        vec = {3, 4, nil, 0x10}
         ec = 1;
         arr = {4, 5, 6}; li = {7, 8, 9}
         deq = {10, 11, 12}
-        flist = {13, 14, 15}
+        flist = {13, 14, nil, 15}
         st = {16, 17, 18}
-        mst = {16, 17, 18, 16}
+        mst = {16, 17, 18, nil, 16}
         ust = {19, 20, 20, 21}
         umst = {19, 20, 20, 21}
         stk = {22, 23, 24}
         que = {25, 26, 27}
         pque = {28, 29, 30}
+        m = { [1]=4, [2]=5, [3]=6 }
+        mm = { [1]=4, [2]=5, [3]=6 }
+        um = { [1]=4, [2]=5, [3]=6 }
+        umm = { [1]=4, [2]=5, [3]=6 }
+        m_s = { a=4, b=5, c=6 }
+        mm_s = { a=4, b=5, c=6 }
+        um_s = { a=4, b=5, c=6 }
+        umm_s = { a=4, b=5, c=6 }
         )";
 
         auto cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
@@ -351,7 +369,66 @@ namespace test_cfg_lua{
                 CHECK_EQ(flist_vec[1], 14);
                 CHECK_EQ(flist_vec[2], 15);
             }
-        }
+
+			// std::map<int, int>
+			REQUIRE_EQ(alltest.m.size(), 3);
+			CHECK_EQ(alltest.m.at(1), 4);
+			CHECK_EQ(alltest.m.at(2), 5);
+			CHECK_EQ(alltest.m.at(3), 6);
+
+			// std::multimap<int, int>
+			REQUIRE_EQ(alltest.mm.size(), 3);
+			CHECK_EQ(alltest.mm.count(1), 1);
+			CHECK_EQ(alltest.mm.count(2), 1);
+			CHECK_EQ(alltest.mm.count(3), 1);
+			CHECK_EQ(alltest.mm.find(1)->second, 4);
+			CHECK_EQ(alltest.mm.find(2)->second, 5);
+			CHECK_EQ(alltest.mm.find(3)->second, 6);
+
+			// std::unordered_map<int, int>
+			REQUIRE_EQ(alltest.um.size(), 3);
+			CHECK_EQ(alltest.um.at(1), 4);
+			CHECK_EQ(alltest.um.at(2), 5);
+			CHECK_EQ(alltest.um.at(3), 6);
+
+			// std::unordered_multimap<int, int>
+			REQUIRE_EQ(alltest.umm.size(), 3);
+			CHECK_EQ(alltest.umm.count(1), 1);
+			CHECK_EQ(alltest.umm.count(2), 1);
+			CHECK_EQ(alltest.umm.count(3), 1);
+			CHECK_EQ(alltest.umm.find(1)->second, 4);
+			CHECK_EQ(alltest.umm.find(2)->second, 5);
+			CHECK_EQ(alltest.umm.find(3)->second, 6);
+
+			// std::map<string, int>
+			REQUIRE_EQ(alltest.m_s.size(), 3);
+			CHECK_EQ(alltest.m_s.at("a"), 4);
+			CHECK_EQ(alltest.m_s.at("b"), 5);
+			CHECK_EQ(alltest.m_s.at("c"), 6);
+
+			// std::multimap<string, int>
+			REQUIRE_EQ(alltest.mm_s.size(), 3);
+			CHECK_EQ(alltest.mm_s.count("a"), 1);
+			CHECK_EQ(alltest.mm_s.count("b"), 1);
+			CHECK_EQ(alltest.mm_s.count("c"), 1);
+			CHECK_EQ(alltest.mm_s.find("a")->second, 4);
+			CHECK_EQ(alltest.mm_s.find("b")->second, 5);
+			CHECK_EQ(alltest.mm_s.find("c")->second, 6);
+
+			// std::unordered_map<string, int>
+			REQUIRE_EQ(alltest.um_s.size(), 3);
+			CHECK_EQ(alltest.um_s.at("a"), 4);
+			CHECK_EQ(alltest.um_s.at("b"), 5);
+			CHECK_EQ(alltest.um_s.at("c"), 6);
+
+			// std::unordered_multimap<string, int>
+			REQUIRE_EQ(alltest.umm_s.size(), 3);
+			CHECK_EQ(alltest.umm_s.count("a"), 1);
+			CHECK_EQ(alltest.umm_s.count("b"), 1);
+			CHECK_EQ(alltest.umm_s.count("c"), 1);
+			CHECK_EQ(alltest.umm_s.find("a")->second, 4);
+			CHECK_EQ(alltest.umm_s.find("b")->second, 5);
+            CHECK_EQ(alltest.umm_s.find("c")->second, 6);        }
     }
 
     //////////////////////////////////////////////////
