@@ -201,42 +201,6 @@ namespace gz_cfgio{
             return ret;
         }
 
-        /*
-        template<typename IteratorType,
-            std::enable_if_t<
-                std::is_same<typename std::iterator_traits<IteratorType>::iterator_category, std::random_access_iterator_tag>::value,
-                bool
-            > = true
-        >
-        RetCode get_to(IteratorType b, IteratorType e)
-        {
-            RetCode ret = RetCode::OK;
-            switch (CurrentType())
-            {
-            case LuaValueType::Table:
-            {
-                int table_len = luaL_len(L, -1);
-                for(int i = 1; b!= e && i <= table_len; b++, i++)
-                {
-                    //the index in lua table is started from 1
-                    auto temp_ret = at(i).get_to(*b);
-                    if (ret == RetCode::OK) // record the first error
-                        ret = temp_ret;
-                }
-                break;
-            }
-            case LuaValueType::Nil:
-                ret = RetCode::NotFound;
-                break;
-            default:
-                ret = RetCode::TypeError;
-                break;
-            }
-            DoDisgardTop();
-            return ret;
-        }
-            */
-
         /**
          * for array
          */
@@ -314,9 +278,12 @@ namespace gz_cfgio{
         >
         RetCode get_to(T& c)
         {
-			return GetSimpleContainer(c, [&c](typename std::remove_cv_t<T::value_type>&& v) { c.insert(c.end(), v); });
+			return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.insert(c.end(), v); });
 		}
 
+        /**
+		 * for containers with push method
+         */
         template <typename T,
             std::enable_if_t<
                 !detail::hasFromLua<T, LuaCfgBase>::value
@@ -327,9 +294,12 @@ namespace gz_cfgio{
         >
         RetCode get_to(T& c)
         {
-			return GetSimpleContainer(c, [&c](typename T::value_type&& v) { c.push(v); });
+			return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(v); });
         }
 
+        /**
+		 * for forward_list with insert_after method
+         */
         template <typename T,
             std::enable_if_t<
                 !detail::hasFromLua<T, LuaCfgBase>::value
@@ -341,16 +311,25 @@ namespace gz_cfgio{
         >
         RetCode get_to(T& c)
         {
-			auto it = c.before_begin();
-			return GetSimpleContainer(c, [&c, &it](typename T::value_type&& v) { it = c.insert_after(it, v); });
+			auto it = c.end();
+            bool it_init = false;
+			return GetSimpleContainer(c, [&it, &it_init](T& c, typename T::value_type&& v) { 
+                if(it_init == false){
+                    it = c.before_begin();
+                    it_init = true;
+				}
+                it = c.insert_after(it, v); 
+                }
+            );
 		}
 
+        /**
+		 * for map-like containers
+         */
         template <typename T,
             std::enable_if_t<
                 !detail::hasFromLua<T, LuaCfgBase>::value
-                    && detail::is_std_map_like<T>::value
-                    && (detail::is_int_key_pair<typename T::value_type>::value
-						|| detail::is_str_key_pair<typename T::value_type>::value),
+                    && detail::is_std_map_like<T>::value,
 			    bool
             > = true
         >
@@ -583,7 +562,7 @@ namespace gz_cfgio{
                 if (temp_ret != RetCode::OK)
                 {
                     if(temp_ret != RetCode::NotFound)//not found is not an error in nonstrict situation
-                        return ret;
+                        return temp_ret;
                     ret = RetCode::NotFound;
                 }
             }
@@ -592,28 +571,6 @@ namespace gz_cfgio{
             return ret;
         }
 
-        /*
-        template<typename T, typename DO_FUN, typename OP>
-        RetCode GetTableFlow(T& arr, std::function<size_t(size_t)> len_fix)
-        {
-            RetCode ret;
-            
-            switch(CurrentType())
-            {
-            case LuaValueType::Table:
-                ret = Table2ArrayInplace(arr, len_fix);
-                break;
-            case LuaValueType::Nil:
-                ret = RetCode::NotFound;
-                break;
-            default:
-                ret = RetCode::TypeError;
-                break;
-            }
-            DoDisgardTop();
-            return ret;
-        }
-        */
         template<typename T, typename DO_FUN, typename OP>
         RetCode GetTableFlow(T& arr, DO_FUN do_fun, OP op)
         {
@@ -647,16 +604,21 @@ namespace gz_cfgio{
         {
             if (lua_checkstack(L, 2))
             {
+                T c_temp;
 			    lua_pushnil(L);  // first key
                 while(lua_next(L, -2) != 0)
                 {
 					m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
-				    std::remove_cv_t<typename T::value_type> val;
+				    typename T::value_type val;
                     auto ret = get_to(val);
                     if (ret != RetCode::OK)
+                    {
+						lua_pop(L, 1);//pop the key
                         return ret;
-					op(std::move(val));
+                    }
+					op(c_temp, std::move(val));
 				}
+				container = std::move(c_temp);
                 return RetCode::OK;
             }
 			return RetCode::BadAlloc;
@@ -669,29 +631,55 @@ namespace gz_cfgio{
             return GetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
         }
 
+        /**
+		 * pair only support table with two elements.
+		 * two formats of table are supported : {<first_value>, <second_value>} {first = <first_value>, second = <second_value>}
+         */
 		template <typename first_type, typename second_type>
         RetCode FillPairFromTable(std::pair<first_type, second_type>& p)
         {
-            if (lua_checkstack(L, 2))
+			//check {"first" = ..., "second" = ...} format first
+            if(at("first").CurrentType() != LuaValueType::Nil)
             {
-			    lua_pushnil(L);  // first key
-                if(lua_next(L, -2) == 0)
-					return RetCode::TypeError; //the table not match the pair type, so return type error
-				m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
                 auto ret = get_to(p.first);
                 if (ret != RetCode::OK)
                     return ret;
-
-                if(lua_next(L, -2) == 0)
-					return RetCode::TypeError; //the table not match the pair type, so return type error
-				m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
-                ret = get_to(p.second);
-                if (ret != RetCode::OK)
-                    return ret;
+                return at("second").get_to(p.second);
+			}
+            DoDisgardTop();
+			//check {..., ...} format
+            if (lua_checkstack(L, 2))
+            {
+                std::function<RetCode()> get_fun[] = {
+                    [this, &p]()->RetCode { return get_to(p.first); },
+                    [this, &p]()->RetCode { return get_to(p.second); },
+                };
+                
+			    lua_pushnil(L);  // first key
+                for (int i = 0; i < 2; i++)
+                {
+                    if (lua_next(L, -2) == 0)
+                        return RetCode::TypeError; //the table not match the pair type, so return type error
+                    m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+                    auto ret = get_fun[i]();
+                    if (ret != RetCode::OK)
+                    {
+                        lua_pop(L, 1);//pop the key;
+                        return ret;
+                    }
+                }
+                lua_pop(L, 1);//pop the last key;
 
                 return RetCode::OK;
             }
 			return RetCode::BadAlloc;
+        }
+
+		template <typename first_type, typename second_type>
+        RetCode GetPair(std::pair<first_type, second_type>& c)
+        {
+            using namespace std::placeholders;
+            return GetTableFlow(c, std::bind(&LuaCfgBase::FillPairFromTable<first_type, second_type>, this, _1), nullptr);
         }
 
 		template<typename T,
@@ -711,54 +699,83 @@ namespace gz_cfgio{
 			return RetCode::TypeError;
 		}
 
-        template <typename T,
-			std::enable_if_t<std::is_integral<T>::value, bool> = true
-        >
-        RetCode GetMapKey(T& key)
-        {
-			RetCode ret = RetCode::OK;
-			if (lua_isinteger(L, -1))
-				key = lua_tointeger(L, -1);
-			else
-				ret = RetCode::TypeError;
-			//Do not pop the key here, it will be poped in the end of lua_next
-			return ret;
-		}
-
-		template <typename T>
-        RetCode FillMapFromTable(T& container)
+        template <typename T>
+        RetCode FillMapFromTable(T& container, detail::priority_tag<0>)
         {
             if (lua_checkstack(L, 2))
             {
+				//try the other format : {{<key>, <value>}, {{<key>, <value>}}}
 			    lua_pushnil(L);  // first key
                 while(lua_next(L, -2) != 0)
                 {
-				    typename T::key_type key;
-					typename T::mapped_type val;
+					std::pair<typename T::key_type, typename T::mapped_type> temp_pair;
 					m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
-                    auto ret = get_to(val);
-                    if (ret != RetCode::OK || (ret = GetMapKey(key)) != RetCode::OK)
+                    auto ret = get_to(temp_pair);
+                    if (ret != RetCode::OK)
+                    {
+						lua_pop(L, 1);//pop the key
                         return ret;
-					container.insert({std::move(key), std::move(val)});
+                    }
+					container.insert(temp_pair);
 				}
                 return RetCode::OK;
             }
 			return RetCode::BadAlloc;
         }
 
+		template <typename T,
+			std::enable_if_t<detail::is_str_key_pair<typename T::value_type>::value, bool> = true
+        >
+        RetCode FillMapFromTable(T& container, detail::priority_tag<1>)
+        {
+            auto lua_native_str_key_format = [this, &container]()->RetCode {
+                if (lua_checkstack(L, 2))
+                {
+                    lua_pushnil(L);  // first key
+                    while (lua_next(L, -2) != 0)
+                    {
+                        if (lua_type(L, -2) != LUA_TSTRING)//check key type
+                        {
+                            lua_pop(L, 2);
+                            return RetCode::TypeError;
+                        }
+                        typename T::key_type key;
+                        typename T::mapped_type val;
+
+                        m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+                        auto ret = get_to(val);
+                        if (ret != RetCode::OK)
+                        {
+                            lua_pop(L, 1);//pop the key
+                            return ret;
+                        }
+                        size_t len;
+                        const char* temp = lua_tolstring(L, -1, &len);
+                        len = len / sizeof(typename T::key_type::value_type);
+                        key.assign(reinterpret_cast<const typename T::key_type::value_type *>(temp), len);
+                        container.insert({ std::move(key), std::move(val) });
+                    }
+                    return RetCode::OK;
+                }
+            };
+
+            if (lua_native_str_key_format() != RetCode::OK)
+                return FillMapFromTable(container, detail::priority_tag<0>());
+            return RetCode::OK;
+        }
+
 		template <typename T>
         RetCode GetMapContainer(T& c)
         {
             using namespace std::placeholders;
-            return GetTableFlow(c, std::bind(&LuaCfgBase::FillMapFromTable<T>, this, _1), nullptr);
+            T c_temp;
+            auto ret = GetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>()); }, nullptr);
+            if(ret == RetCode::OK)
+				c = std::move(c_temp);
+            return ret;
         }
+
         /*
-		template <typename first_type, typename second_type>
-        RetCode GetPair(std::pair<first_type, second_type>& c)
-        {
-            using namespace std::placeholders;
-            return GetTableFlow(c, std::bind(&LuaCfgBase::FillPairFromTable<first_type, second_type>, this, _1), nullptr);
-        }
         template <typename T, typename OP,
             std::enable_if_t <
 			    detail::couldFillInplace<T>::value,
