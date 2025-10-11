@@ -254,6 +254,9 @@ namespace gz_cfgio{
             return GetArrayInplace(arr, [](size_t){ return N; });
         }
 
+        /**
+		 * for std::pair
+         */
         template <typename first_type, typename second_type,
             std::enable_if_t<
                 !detail::hasFromLua<std::pair<first_type, second_type>, LuaCfgBase>::value,
@@ -264,6 +267,20 @@ namespace gz_cfgio{
         {
             return GetPair(p);
 		}
+
+        /**
+		 * for std::tuple
+         */
+        template <typename... Args,
+            std::enable_if_t<
+                !detail::hasFromLua<std::tuple<Args...>, LuaCfgBase>::value,
+			    bool
+			> = true
+        >
+        RetCode get_to(std::tuple<Args...>& t)
+        {
+			return GetTuple(t);
+        }
 
         /**
 		 * for containers with insert method
@@ -572,14 +589,14 @@ namespace gz_cfgio{
         }
 
         template<typename T, typename DO_FUN, typename OP>
-        RetCode GetTableFlow(T& arr, DO_FUN do_fun, OP op)
+        RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op)
         {
             RetCode ret;
             
             switch(CurrentType())
             {
             case LuaValueType::Table:
-                ret = do_fun(arr, op);
+                ret = fill_fun(data, op);
                 break;
             case LuaValueType::Nil:
                 ret = RetCode::NotFound;
@@ -596,7 +613,7 @@ namespace gz_cfgio{
         RetCode GetArrayInplace(T& arr, std::function<size_t(size_t)> len_fix)
         {
             using namespace std::placeholders;
-            return GetTableFlow(arr, std::bind(&LuaCfgBase::Table2ArrayInplace<T>, this, _1, _2), len_fix);
+            return CommonGetTableFlow(arr, std::bind(&LuaCfgBase::Table2ArrayInplace<T>, this, _1, _2), len_fix);
 		}
 
 		template <typename T, typename OP>
@@ -628,7 +645,7 @@ namespace gz_cfgio{
         RetCode GetSimpleContainer(T& c, OP op)
         {
             using namespace std::placeholders;
-            return GetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
+            return CommonGetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
         }
 
         /**
@@ -679,8 +696,62 @@ namespace gz_cfgio{
         RetCode GetPair(std::pair<first_type, second_type>& c)
         {
             using namespace std::placeholders;
-            return GetTableFlow(c, std::bind(&LuaCfgBase::FillPairFromTable<first_type, second_type>, this, _1), nullptr);
+            return CommonGetTableFlow(c, std::bind(&LuaCfgBase::FillPairFromTable<first_type, second_type>, this, _1), nullptr);
         }
+
+        template <typename T, size_t N>
+        void DoFillTupleElem(T& t, RetCode& ret)
+        {
+            if(ret != RetCode::OK)
+				return;
+
+            if (lua_next(L, -2) != 0)
+            {
+                m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+                auto& val = std::get<N>(t);
+                ret = get_to(val);
+                if (ret != RetCode::OK)
+                {
+                    lua_pop(L, 1);//pop the key
+                    return;
+                }
+            }
+            else
+			    ret = RetCode::NotFound;
+		}
+
+        template <typename T, size_t ...Idx>
+        RetCode FillTupleElem(T& t, std::index_sequence<Idx...>)
+        {
+			RetCode ret = RetCode::OK;
+            auto nouse = {(DoFillTupleElem<T, Idx>(t, ret), 0) ...};
+            return ret;
+		}
+
+		template <typename ...Args>
+        RetCode FillTupleFromTable(std::tuple<Args...>& t)
+        {
+			if (lua_checkstack(L, 2))
+			{
+				std::tuple<Args...> t_temp;
+				lua_pushnil(L);  // first key
+                auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
+                if(ret != RetCode::OK)
+					return ret;
+				t = std::move(t_temp);
+                if (ret != RetCode::NotFound)
+                    lua_pop(L, 1);
+				return RetCode::OK;
+			}
+			return RetCode::BadAlloc;
+        }
+
+		template <typename ...Args>
+        RetCode GetTuple(std::tuple<Args...>& t)
+        {
+            using namespace std::placeholders;
+            return CommonGetTableFlow(t, std::bind(&LuaCfgBase::FillTupleFromTable<Args...>, this, _1), nullptr);
+		}
 
 		template<typename T,
 			std::enable_if_t<detail::is_std_string<T>::value, bool> = true
@@ -769,7 +840,7 @@ namespace gz_cfgio{
         {
             using namespace std::placeholders;
             T c_temp;
-            auto ret = GetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>()); }, nullptr);
+            auto ret = CommonGetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>()); }, nullptr);
             if(ret == RetCode::OK)
 				c = std::move(c_temp);
             return ret;
@@ -799,7 +870,7 @@ namespace gz_cfgio{
         RetCode GetSimpleContainerInplace(T& c)
         {
             using namespace std::placeholders;
-            return GetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerInplace<T, void*>, this, _1, _2), nullptr);
+            return CommonGetTableFlow(c, std::bind(&LuaCfgBase::FillSimpleContainerInplace<T, void*>, this, _1, _2), nullptr);
         }
         */
 

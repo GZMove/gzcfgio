@@ -208,6 +208,10 @@ namespace test_cfg_lua{
         p1 = {300, 400}
         p_err0 = {300}
         p_err1 = {first=300, 400}
+        t0 = {1, 2.2, 'three'}
+        t1 = {1, 2.2, 'three', 2, 3}
+        t_err0 = {1, 2.2}
+        t_err1 = {1, 'err', 'three'}
         m_s1 = { {'a',7}, {'b',8}, {'c',9} }
         m_err = { {1,4}, {2,'err'}, {3,6} }
         m_err1 = { a = 1, b = 'err', c = 3 }
@@ -343,6 +347,20 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.at("p_err0").get_to(p), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("p_err1").get_to(p), RetCode::NotFound);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+
+            //std::tuple
+			std::tuple<int, double, string> t;
+			CHECK_EQ(cfg.at("t0").get_to(t), RetCode::OK);
+			CHECK(std::get<0>(t) == 1);
+			CHECK(doctest::Approx(2.2) == std::get<1>(t));
+			CHECK(std::get<2>(t) == "three");
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("t1").get_to(t), RetCode::OK);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("t_err0").get_to(t), RetCode::NotFound);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("t_err1").get_to(t), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::vector
@@ -625,7 +643,7 @@ namespace test_cfg_lua{
 			"s = 'string';"
 			"ca = { 3, 4, 5 };"
 			"p = { 3, 4.56 };"
-			"t = { i=3, j=4.56, k='inner string' };"
+			"t = { 3, 4.56, 'inner string' };"
 			"arr = { 3, 4, 5};"
 			"vec = { 6, 7, 8 };"
 			"set = { 9, 10, 11 };"
@@ -656,11 +674,11 @@ namespace test_cfg_lua{
 		CHECK_EQ(p.first, 3);
 		CHECK(doctest::Approx(p.second) == 4.56);
 
-		// std::tuple
-		//const tuple<int, double, string> t = cfg.at("t");
-		//CHECK_EQ(get<0>(t), 3);
-		//CHECK(doctest::Approx(get<1>(t)) == 4.56);
-		//CHECK_EQ(get<2>(t), "inner string");
+		//std::tuple
+		const tuple<int, double, string> t = cfg.at("t");
+		CHECK_EQ(get<0>(t), 3);
+		CHECK(doctest::Approx(get<1>(t)) == 4.56);
+		CHECK_EQ(get<2>(t), "inner string");
 
 		// std::array
 		const array<int, 3> arr = cfg.at("arr");
