@@ -24,7 +24,7 @@ namespace test_cfg_lua{
         const char* buf = R"(a = 1; b = 2.0; c = 'string'; d = {1.1, 1.2, nil, 1.4, a=1, 1.6})";
         auto cfg = gz_cfgio::LuaCfg::LoadBuffer(buf, strlen(buf));
         CHECK_EQ(cfg.CurrentType(), LuaValueType::ROOT);
-		cfg.at("d");
+		cfg.At("d");
 		cout << "size : " << cfg.CurrentSize() << endl;
 
         buf = R"(
@@ -64,7 +64,7 @@ namespace test_cfg_lua{
     TEST_CASE("EmptyCfg")
     {
         auto cfg = LuaCfg::CreateEmptyCfg(err_handler);
-        cfg.at("aaa");
+        cfg.At("aaa");
         REQUIRE_EQ(cfg.CurrentType(), LuaValueType::Nil);
         cfg.DisgardCurrent();
         REQUIRE_EQ(cfg.CurrentType(), LuaValueType::ROOT);
@@ -224,18 +224,18 @@ namespace test_cfg_lua{
 
         SUBCASE("At and stack check")
         {
-            REQUIRE_EQ(cfg.at("a").CurrentType(), LuaValueType::Number);
+            REQUIRE_EQ(cfg.At("a").CurrentType(), LuaValueType::Number);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 1);
             cfg.DisgardCurrent();
-            REQUIRE_EQ(cfg.at("b").CurrentType(), LuaValueType::Number);
+            REQUIRE_EQ(cfg.At("b").CurrentType(), LuaValueType::Number);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 1);
             cfg.DisgardCurrent();
-            REQUIRE_EQ(cfg.at("d").CurrentType(), LuaValueType::String);
+            REQUIRE_EQ(cfg.At("d").CurrentType(), LuaValueType::String);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 1);
             cfg.DisgardCurrent();
-            REQUIRE_EQ(cfg.at("f").CurrentType(), LuaValueType::Table);
+            REQUIRE_EQ(cfg.At("f").CurrentType(), LuaValueType::Table);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 1);
-            REQUIRE_EQ(cfg.at("ia").CurrentType(), LuaValueType::Number);
+            REQUIRE_EQ(cfg.At("ia").CurrentType(), LuaValueType::Number);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 2);
             cfg.DisgardCurrent();
             cfg.DisgardCurrent();
@@ -243,159 +243,159 @@ namespace test_cfg_lua{
             REQUIRE_EQ(cfg.CurrentType(), LuaValueType::ROOT);
 
             AllTypes at;
-            REQUIRE_EQ(cfg.at("a").get_to(at.a), RetCode::OK);
+            REQUIRE_EQ(cfg.At("a").GetTo(at.a), RetCode::OK);
             REQUIRE_EQ(cfg.CurrentDataCountInStack(), 0);
             REQUIRE_EQ(at.a, 1);
         }
         SUBCASE("GetTo and stack check")
         {
             AllTypes at;
-            CHECK_EQ(cfg.at("a").get_to(at.a), RetCode::OK);
+            CHECK_EQ(cfg.At("a").GetTo(at.a), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("b").get_to(at.b), RetCode::OK);
+            CHECK_EQ(cfg.At("b").GetTo(at.b), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("d").get_to(at.d), RetCode::OK);
+            CHECK_EQ(cfg.At("d").GetTo(at.d), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("f").get_to(at.f), RetCode::OK);
+            CHECK_EQ(cfg.At("f").GetTo(at.f), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             CHECK_EQ(cfg.CurrentType(), LuaValueType::ROOT);
             //integer
             int i;
-            CHECK_EQ(cfg.at("h").get_to(i), RetCode::NotFound);
+            CHECK_EQ(cfg.At("h").GetTo(i), RetCode::NotFound);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("d").get_to(i), RetCode::TypeError);
+            CHECK_EQ(cfg.At("d").GetTo(i), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("f").get_to(i), RetCode::TypeError);
+            CHECK_EQ(cfg.At("f").GetTo(i), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             //float
             double d;
-            CHECK_EQ(cfg.at("h").get_to(d), RetCode::NotFound);
+            CHECK_EQ(cfg.At("h").GetTo(d), RetCode::NotFound);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("e").get_to(d), RetCode::OK);
+            CHECK_EQ(cfg.At("e").GetTo(d), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("d").get_to(d), RetCode::TypeError);
+            CHECK_EQ(cfg.At("d").GetTo(d), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("f").get_to(d), RetCode::TypeError);
+            CHECK_EQ(cfg.At("f").GetTo(d), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             //string
             string s;
-            CHECK_EQ(cfg.at("h").get_to(s), RetCode::NotFound);
+            CHECK_EQ(cfg.At("h").GetTo(s), RetCode::NotFound);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("b").get_to(s), RetCode::TypeError);
+            CHECK_EQ(cfg.At("b").GetTo(s), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("f").get_to(s), RetCode::TypeError);
+            CHECK_EQ(cfg.At("f").GetTo(s), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //struct
             InnerType it;
-			CHECK_EQ(cfg.at("f").get_to(it), RetCode::OK);
+			CHECK_EQ(cfg.At("f").GetTo(it), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("f_err0").get_to(it), RetCode::TypeError);
+			CHECK_EQ(cfg.At("f_err0").GetTo(it), RetCode::TypeError);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("f_err1").get_to(it), RetCode::NotFound);
+			CHECK_EQ(cfg.At("f_err1").GetTo(it), RetCode::NotFound);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //char[]
 			char sz[16];
-            CHECK_EQ(cfg.at("sz").get_to(sz), RetCode::OK);
+            CHECK_EQ(cfg.At("sz").GetTo(sz), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(strcmp(sz, "chararraytest00"), 0);
-			CHECK_EQ(cfg.at("b").get_to(sz), RetCode::TypeError);
+			CHECK_EQ(cfg.At("b").GetTo(sz), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("arr").get_to(sz), RetCode::NotFound);
+			CHECK_EQ(cfg.At("arr").GetTo(sz), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             CHECK(sz[0] == 4);
             CHECK(sz[1] == 5);
             CHECK(sz[2] == 6);
-			CHECK_EQ(cfg.at("non").get_to(sz), RetCode::NotFound);
-			CHECK_EQ(cfg.at("empty").get_to(sz), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.At("non").GetTo(sz), RetCode::NotFound);
+			CHECK_EQ(cfg.At("empty").GetTo(sz), RetCode::NotFound);//elements not found
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::array
 			std::array<int, 3> arr;
-			CHECK_EQ(cfg.at("arr").get_to(arr), RetCode::OK);
+			CHECK_EQ(cfg.At("arr").GetTo(arr), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             CHECK(arr[0] == 4);
             CHECK(arr[1] == 5);
             CHECK(arr[2] == 6);
-			CHECK_EQ(cfg.at("arr_err").get_to(arr), RetCode::NotFound);
+			CHECK_EQ(cfg.At("arr_err").GetTo(arr), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("b").get_to(arr), RetCode::TypeError);
+			CHECK_EQ(cfg.At("b").GetTo(arr), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("arr_err0").get_to(arr), RetCode::NotFound);
+			CHECK_EQ(cfg.At("arr_err0").GetTo(arr), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("empty").get_to(arr), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.At("empty").GetTo(arr), RetCode::NotFound);//elements not found
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //double[]
             double darr[3];
-            CHECK_EQ(cfg.at("darr").get_to(darr), RetCode::OK);
+            CHECK_EQ(cfg.At("darr").GetTo(darr), RetCode::OK);
             CHECK(doctest::Approx(1.23) == darr[0]);
             CHECK(doctest::Approx(3.14) == darr[1]);
             CHECK(doctest::Approx(5.67) == darr[2]);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("darr_err1").get_to(darr), RetCode::TypeError);
+			CHECK_EQ(cfg.At("darr_err1").GetTo(darr), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("darr_err0").get_to(darr), RetCode::NotFound);
+			CHECK_EQ(cfg.At("darr_err0").GetTo(darr), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("empty").get_to(darr), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.At("empty").GetTo(darr), RetCode::NotFound);//elements not found
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::pair
             pair<int, int> p;
-			CHECK_EQ(cfg.at("p0").get_to(p), RetCode::OK);
+			CHECK_EQ(cfg.At("p0").GetTo(p), RetCode::OK);
             CHECK(p.first == 100);
             CHECK(p.second == 200);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("p1").get_to(p), RetCode::OK);
+			CHECK_EQ(cfg.At("p1").GetTo(p), RetCode::OK);
             CHECK(p.first == 300);
             CHECK(p.second == 400);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("p_err0").get_to(p), RetCode::NotFound);
+			CHECK_EQ(cfg.At("p_err0").GetTo(p), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("p_err1").get_to(p), RetCode::NotFound);
+			CHECK_EQ(cfg.At("p_err1").GetTo(p), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::tuple
 			std::tuple<int, double, string> t;
-			CHECK_EQ(cfg.at("t0").get_to(t), RetCode::OK);
+			CHECK_EQ(cfg.At("t0").GetTo(t), RetCode::OK);
 			CHECK(std::get<0>(t) == 1);
 			CHECK(doctest::Approx(2.2) == std::get<1>(t));
 			CHECK(std::get<2>(t) == "three");
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("t1").get_to(t), RetCode::OK);
+			CHECK_EQ(cfg.At("t1").GetTo(t), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("t_err0").get_to(t), RetCode::NotFound);
+			CHECK_EQ(cfg.At("t_err0").GetTo(t), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("t_err1").get_to(t), RetCode::TypeError);
+			CHECK_EQ(cfg.At("t_err1").GetTo(t), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("empty").get_to(t), RetCode::NotFound);
+			CHECK_EQ(cfg.At("empty").GetTo(t), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			std::tuple<> t_empty;
-			CHECK_EQ(cfg.at("empty").get_to(t_empty), RetCode::OK);
+			CHECK_EQ(cfg.At("empty").GetTo(t_empty), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::vector
 			std::vector<int> vec;
-			CHECK_EQ(cfg.at("vec").get_to(vec), RetCode::OK);
+			CHECK_EQ(cfg.At("vec").GetTo(vec), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(vec.size(), 3);
             CHECK(vec[0] == 3);
             CHECK(vec[1] == 4);
             CHECK(vec[2] == 0x10);
-			CHECK_EQ(cfg.at("vec0").get_to(vec), RetCode::OK);
+			CHECK_EQ(cfg.At("vec0").GetTo(vec), RetCode::OK);
 			CHECK_EQ(vec.size(), 0);
-            CHECK_EQ(cfg.at("f_table").get_to(vec), RetCode::TypeError);
+            CHECK_EQ(cfg.At("f_table").GetTo(vec), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("non").get_to(vec), RetCode::NotFound);
+            CHECK_EQ(cfg.At("non").GetTo(vec), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("empty").get_to(vec), RetCode::OK);
+            CHECK_EQ(cfg.At("empty").GetTo(vec), RetCode::OK);
 			CHECK_EQ(vec.size(), 0);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::stack
 			std::stack<int> stk;
-			CHECK_EQ(cfg.at("stk").get_to(stk), RetCode::OK);
+			CHECK_EQ(cfg.At("stk").GetTo(stk), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(stk.size(), 3);
 			CHECK_EQ(stk.top(), 24);
@@ -405,54 +405,54 @@ namespace test_cfg_lua{
 			CHECK_EQ(stk.top(), 22);
 			stk.pop();
 			CHECK_EQ(stk.size(), 0);
-			CHECK_EQ(cfg.at("f_table").get_to(stk), RetCode::TypeError);
+			CHECK_EQ(cfg.At("f_table").GetTo(stk), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("non").get_to(stk), RetCode::NotFound);
+			CHECK_EQ(cfg.At("non").GetTo(stk), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("empty").get_to(stk), RetCode::OK);
+            CHECK_EQ(cfg.At("empty").GetTo(stk), RetCode::OK);
 			CHECK_EQ(stk.size(), 0);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //map
 			std::map<int, int> m_i;
-			CHECK_EQ(cfg.at("m").get_to(m_i), RetCode::OK);
+			CHECK_EQ(cfg.At("m").GetTo(m_i), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(m_i.size(), 3);
 			CHECK_EQ(m_i.at(1), 4);
 			CHECK_EQ(m_i.at(2), 5);
 			CHECK_EQ(m_i.at(3), 6);
-            CHECK_EQ(cfg.at("empty").get_to(m_i), RetCode::OK);
+            CHECK_EQ(cfg.At("empty").GetTo(m_i), RetCode::OK);
 			CHECK_EQ(m_i.size(), 0);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
 			std::map<string, int> m;
-			CHECK_EQ(cfg.at("m_s").get_to(m), RetCode::OK);
+			CHECK_EQ(cfg.At("m_s").GetTo(m), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(m.size(), 3);
 			CHECK_EQ(m.at("a"), 4);
 			CHECK_EQ(m.at("b"), 5);
 			CHECK_EQ(m.at("c"), 6);
-			CHECK_EQ(cfg.at("m_s1").get_to(m), RetCode::OK);
+			CHECK_EQ(cfg.At("m_s1").GetTo(m), RetCode::OK);
 			CHECK_EQ(m.size(), 3);
 			CHECK_EQ(m.at("a"), 7);
 			CHECK_EQ(m.at("b"), 8);
 			CHECK_EQ(m.at("c"), 9);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("m_err").get_to(m), RetCode::TypeError);
+			CHECK_EQ(cfg.At("m_err").GetTo(m), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("m_err1").get_to(m), RetCode::TypeError);
+            CHECK_EQ(cfg.At("m_err1").GetTo(m), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("m_err2").get_to(m), RetCode::TypeError);
+            CHECK_EQ(cfg.At("m_err2").GetTo(m), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("non").get_to(m), RetCode::NotFound);
+			CHECK_EQ(cfg.At("non").GetTo(m), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("empty").get_to(m), RetCode::OK);
+            CHECK_EQ(cfg.At("empty").GetTo(m), RetCode::OK);
 			CHECK_EQ(m.size(), 0);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
 			//forward_list
 			std::forward_list<int> flist;
-			CHECK_EQ(cfg.at("flist").get_to(flist), RetCode::OK);
+			CHECK_EQ(cfg.At("flist").GetTo(flist), RetCode::OK);
             CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             {
                 std::vector<int> flist_vec(flist.begin(), flist.end());
@@ -461,17 +461,17 @@ namespace test_cfg_lua{
                 CHECK_EQ(flist_vec[1], 14);
                 CHECK_EQ(flist_vec[2], 15);
 			}
-			CHECK_EQ(cfg.at("f_table").get_to(flist), RetCode::TypeError);
+			CHECK_EQ(cfg.At("f_table").GetTo(flist), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("non").get_to(flist), RetCode::NotFound);
+			CHECK_EQ(cfg.At("non").GetTo(flist), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-            CHECK_EQ(cfg.at("empty").get_to(flist), RetCode::OK);
+            CHECK_EQ(cfg.At("empty").GetTo(flist), RetCode::OK);
 			CHECK_EQ(flist.begin(), flist.end());
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //int
 			int ii;
-			CHECK_EQ(cfg.at("a").get_to(ii), RetCode::OK);
+			CHECK_EQ(cfg.At("a").GetTo(ii), RetCode::OK);
 			CHECK_EQ(ii, 1);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 		}
@@ -479,7 +479,7 @@ namespace test_cfg_lua{
         SUBCASE("All type test")
         {
             AllTypes alltest;
-            auto ret = cfg.get_to(alltest);
+            auto ret = cfg.GetTo(alltest);
             REQUIRE_MESSAGE(ret == RetCode::OK, cfg.LastEntryName(), " : ", string(rc_to_str(ret)));
 
             CHECK_EQ(alltest.a, 1);
@@ -689,60 +689,60 @@ namespace test_cfg_lua{
 		auto cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
 
 		// integer
-		const int i = cfg.at("i");
+		const int i = cfg.At("i");
 		CHECK_EQ(i, 1);
 
 		// enum
-		const EInner e = cfg.at("e");
+		const EInner e = cfg.At("e");
 		CHECK_EQ(e, EInner::ei_1);
 
 		// floating
-		const float f = cfg.at("f");
+		const float f = cfg.At("f");
 		CHECK(doctest::Approx(f) == 2.13f);
 
 		// string
-		const string s = cfg.at("s");
+		const string s = cfg.At("s");
 		CHECK_EQ(s, "string");
 
 		// std::pair
-		const pair<int, double> p = cfg.at("p");
+		const pair<int, double> p = cfg.At("p");
 		CHECK_EQ(p.first, 3);
 		CHECK(doctest::Approx(p.second) == 4.56);
 
 		//std::tuple
-		const tuple<int, double, string> t = cfg.at("t");
+		const tuple<int, double, string> t = cfg.At("t");
 		CHECK_EQ(get<0>(t), 3);
 		CHECK(doctest::Approx(get<1>(t)) == 4.56);
 		CHECK_EQ(get<2>(t), "inner string");
 
 		// std::array
-		const array<int, 3> arr = cfg.at("arr");
+		const array<int, 3> arr = cfg.At("arr");
 		CHECK_EQ(arr[0], 3);
 		CHECK_EQ(arr[1], 4);
 		CHECK_EQ(arr[2], 5);
 
 		// std::vector
-		const vector<int> vec = cfg.at("vec");
+		const vector<int> vec = cfg.At("vec");
 		REQUIRE_EQ(vec.size(), 3);
 		CHECK_EQ(vec[0], 6);
 		CHECK_EQ(vec[1], 7);
 		CHECK_EQ(vec[2], 8);
 
 		// std::set
-		const set<int> st = cfg.at("set");
+		const set<int> st = cfg.At("set");
 		REQUIRE_EQ(st.size(), 3);
 		CHECK(st.count(9));
 		CHECK(st.count(10));
 		CHECK(st.count(11));
 
 		// std::map
-		const map<string, int> m = cfg.at("m");
+		const map<string, int> m = cfg.At("m");
 		REQUIRE_EQ(m.size(), 2);
 		CHECK_EQ(m.at("a"), 1);
 		CHECK_EQ(m.at("b"), 2);
 
 		// std::stack
-		const stack<int> stk = cfg.at("stk");
+		const stack<int> stk = cfg.At("stk");
 		{
 			std::vector<int> stk_vec;
 			auto stk_copy = stk;
@@ -757,7 +757,7 @@ namespace test_cfg_lua{
 		}
 
 		// std::forward_list
-		const forward_list<int> fl = cfg.at("fl");
+		const forward_list<int> fl = cfg.At("fl");
 		{
 			std::vector<int> fl_vec(fl.begin(), fl.end());
 			REQUIRE_EQ(fl_vec.size(), 3);
@@ -852,7 +852,7 @@ namespace test_cfg_lua{
             REQUIRE_EQ(cfg.CurrentType(), LuaValueType::ROOT);
             const char* s = "do not be found";
             MacroTest3 t{ 1, 1.23, 5.667, s };
-            CHECK_EQ(RetCode::OK, cfg.get_to(t));
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
             CHECK_EQ(t.inta, 123);
             CHECK(t.doubleb == doctest::Approx(3.1415926));
             CHECK(doctest::Approx(5.667) == t.floatcc);
@@ -867,7 +867,7 @@ namespace test_cfg_lua{
 
             cfg = LuaCfg::LoadBuffer(buf, strlen(buf));
             t = MacroTest3{ 1, 1.23, 5.667, s };
-            CHECK_EQ(RetCode::TypeError, cfg.get_to(t));
+            CHECK_EQ(RetCode::TypeError, cfg.GetTo(t));
 
             buf = R"(
             inta = 123
@@ -878,7 +878,7 @@ namespace test_cfg_lua{
 
             cfg = LuaCfg::LoadBuffer(buf, strlen(buf));
             t = MacroTest3{ 1, 1.23, 5.667, s };
-            CHECK_EQ(RetCode::OK, cfg.get_to(t));
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
             CHECK_EQ(t.inta, 123);
             CHECK(t.doubleb == doctest::Approx(3.1415926));
             CHECK(doctest::Approx(3.14) == t.floatcc);
@@ -914,7 +914,7 @@ namespace test_cfg_lua{
         {
             REQUIRE_EQ(cfg.CurrentType(), LuaValueType::ROOT);
             ETest etest;
-            cfg.at("etest").get_to(etest);
+            cfg.At("etest").GetTo(etest);
             CHECK_EQ(etest, etest_1);
         }
 
@@ -922,17 +922,17 @@ namespace test_cfg_lua{
         {
             REQUIRE_EQ(cfg.CurrentType(), LuaValueType::ROOT);
             ETestStr etest;
-            auto ret = cfg.at("eteststr").get_to(etest);
+            auto ret = cfg.At("eteststr").GetTo(etest);
             CHECK_EQ(ret, RetCode::OK);
             CHECK_EQ(etest, etest_5);
 
-            ret = cfg.at("test0").get_to(etest);
+            ret = cfg.At("test0").GetTo(etest);
             CHECK_EQ(ret, RetCode::NotMatch);
 
-            ret = cfg.at("test1").get_to(etest);
+            ret = cfg.At("test1").GetTo(etest);
             CHECK_EQ(ret, RetCode::NotFound);
 
-            ret = cfg.at("testdouble").get_to(etest);
+            ret = cfg.At("testdouble").GetTo(etest);
             CHECK_EQ(ret, RetCode::TypeError);
         }
     }

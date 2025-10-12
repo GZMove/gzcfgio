@@ -1,3 +1,10 @@
+/**
+ * @file cfg_with_lua.hpp
+ * @author Gavin Zhao (gzmove), gzmove@outlook.com
+ * @brief A configuration handler with Lua as back end
+ * @license MIT
+ */
+
 #ifndef INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
 #define INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
 
@@ -67,8 +74,8 @@ namespace gz_cfgio{
         {
             m_error_cb = std::move(cfg.m_error_cb);
             m_type_stack = std::move(cfg.m_type_stack);
-            L = cfg.L;
-            cfg.L = nullptr;
+            L_ = cfg.L_;
+            cfg.L_ = nullptr;
         }
 
         LuaCfgBase& operator=(LuaCfgBase&& cfg) noexcept
@@ -76,8 +83,8 @@ namespace gz_cfgio{
             Close();
             m_error_cb = std::move(cfg.m_error_cb);
             m_type_stack = std::move(cfg.m_type_stack);
-            L = cfg.L;
-            cfg.L = nullptr;
+            L_ = cfg.L_;
+            cfg.L_ = nullptr;
             return *this;
         }
 
@@ -97,11 +104,11 @@ namespace gz_cfgio{
          */
         template <typename C, typename T, typename A, 
             std::enable_if_t<
-                !detail::hasFromLua<std::basic_string<C, T, A>, LuaCfgBase>::value,
+                !detail::has_from_lua<std::basic_string<C, T, A>, LuaCfgBase>::value,
                 bool
             > = true
         >
-        RetCode get_to(std::basic_string<C, T, A>& data)
+        RetCode GetTo(std::basic_string<C, T, A>& data)
         {
             return GetString(data);
         }
@@ -111,12 +118,12 @@ namespace gz_cfgio{
          */
         template <typename T, 
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
                     && std::is_floating_point<T>::value,
                 bool
             > = true
         >
-        RetCode get_to(T& data)
+        RetCode GetTo(T& data)
         {
             lua_Number temp_data;
             RetCode ret = GetNumber(temp_data);
@@ -126,18 +133,18 @@ namespace gz_cfgio{
         }
 
         /**
-         * for integer type, and, enums without EnumMap defined
+         * for integer type, and, enums without enum_map defined
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value 
+                !detail::has_from_lua<T, LuaCfgBase>::value 
                     && (std::is_integral<T>::value 
-                        || (std::is_enum<T>::value && !detail::hasEnumMap<T>::value)
+                        || (std::is_enum<T>::value && !detail::has_enum_map<T>::value)
                     ), 
                 bool
             > = true
         >
-        RetCode get_to(T& data)
+        RetCode GetTo(T& data)
         {
             lua_Integer temp_data;
             RetCode ret = GetInteger(temp_data);
@@ -147,35 +154,35 @@ namespace gz_cfgio{
         }
 
         /**
-         * for enum type with EnumMap defined
+         * for enum type with enum_map defined
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
                     && std::is_enum<T>::value
-                    && detail::hasEnumMap<T>::value,
+                    && detail::has_enum_map<T>::value,
                 bool
             > = true
         >
-        RetCode get_to(T& data)
+        RetCode GetTo(T& data)
         {
             RetCode ret = RetCode::OK;
-            if(lua_isinteger(L, -1))
+            if(lua_isinteger(L_, -1))
             {
                 lua_Integer temp_data;
-                temp_data = lua_tointeger(L, -1);
+                temp_data = lua_tointeger(L_, -1);
                 data = static_cast<T>(temp_data);
             }
-            else if(CurrentType() == LuaValueType::String) //instead of lua_isstring() for the same reason in get_to<string>
+            else if(CurrentType() == LuaValueType::String) //instead of lua_isstring() for the same reason in GetTo<string>
             {
                 size_t len;
-                const char* temp = lua_tolstring(L, -1, &len);
+                const char* temp = lua_tolstring(L_, -1, &len);
                 std::string temp_str(temp, len);
-                ret = EnumMap(data, temp_str, EnumStrQuery::Str2Enum);
+                ret = enum_map(data, temp_str, EnumStrQuery::Str2Enum);
                 if(ret != RetCode::OK)
                     ret = RetCode::NotMatch;
             }
-            else if(lua_isnil(L, -1))
+            else if(lua_isnil(L_, -1))
                 ret = RetCode::NotFound;
             else
                 ret = RetCode::TypeError;
@@ -185,17 +192,17 @@ namespace gz_cfgio{
         }
 
         /**
-         * for the types which have defined specific FromLua function
+         * for the types which have defined specific from_lua function
          */
         template <typename T,
             std::enable_if_t<
-                detail::hasFromLua<T, LuaCfgBase>::value,
+                detail::has_from_lua<T, LuaCfgBase>::value,
                 bool
             > = true
         >
-        RetCode get_to(T& data)
+        RetCode GetTo(T& data)
         {
-            RetCode ret = FromLua(data, *this);
+            RetCode ret = from_lua(data, *this);
             if(m_type_stack.top() == LuaValueType::Table)
                 DoDisgardTop();
             return ret;
@@ -206,11 +213,11 @@ namespace gz_cfgio{
          */
         template <typename T, size_t N,
             std::enable_if_t<
-                !detail::hasFromLua<T[N], LuaCfgBase>::value,
+                !detail::has_from_lua<T[N], LuaCfgBase>::value,
                 bool
             > = true
         >
-        RetCode get_to(T(&arr)[N])
+        RetCode GetTo(T(&arr)[N])
         {
             auto ret = RetCode::OK;
             switch (CurrentType())
@@ -219,7 +226,7 @@ namespace gz_cfgio{
                 if(std::is_integral<T>::value)
                 {
                     size_t len;
-                    const char *temp = lua_tolstring(L, -1, &len);
+                    const char *temp = lua_tolstring(L_, -1, &len);
                     len = len > (N * sizeof(arr[0])) ? (N * sizeof(arr[0])) : len;
                     memcpy(arr, temp, len);
                     len = (len + sizeof(arr[0]) - 1) / sizeof(arr[0]);
@@ -245,11 +252,11 @@ namespace gz_cfgio{
 
         template <typename T, size_t N,
             std::enable_if_t<
-                !detail::hasFromLua<std::array<T, N>, LuaCfgBase>::value,
+                !detail::has_from_lua<std::array<T, N>, LuaCfgBase>::value,
                 bool
             > = true
         >
-        RetCode get_to(std::array<T, N>& arr)
+        RetCode GetTo(std::array<T, N>& arr)
         {
             return GetArrayInplace(arr, [](size_t){ return N; });
         }
@@ -259,11 +266,11 @@ namespace gz_cfgio{
          */
         template <typename first_type, typename second_type,
             std::enable_if_t<
-                !detail::hasFromLua<std::pair<first_type, second_type>, LuaCfgBase>::value,
+                !detail::has_from_lua<std::pair<first_type, second_type>, LuaCfgBase>::value,
                 bool
 			> = true
         >
-        RetCode get_to(std::pair<first_type, second_type>& p)
+        RetCode GetTo(std::pair<first_type, second_type>& p)
         {
             return GetPair(p);
 		}
@@ -273,11 +280,11 @@ namespace gz_cfgio{
          */
         template <typename... Args,
             std::enable_if_t<
-                !detail::hasFromLua<std::tuple<Args...>, LuaCfgBase>::value,
+                !detail::has_from_lua<std::tuple<Args...>, LuaCfgBase>::value,
 			    bool
 			> = true
         >
-        RetCode get_to(std::tuple<Args...>& t)
+        RetCode GetTo(std::tuple<Args...>& t)
         {
 			return GetTuple(t);
         }
@@ -287,13 +294,13 @@ namespace gz_cfgio{
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
 			        && detail::has_insert<T>::value
                     && !detail::is_std_map_like<T>::value,
                 bool
 			> = true
         >
-        RetCode get_to(T& c)
+        RetCode GetTo(T& c)
         {
 			return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.insert(c.end(), v); });
 		}
@@ -303,13 +310,13 @@ namespace gz_cfgio{
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
 			        && !detail::has_insert<T>::value
 			        && detail::has_push<T>::value,
                 bool
 			> = true
         >
-        RetCode get_to(T& c)
+        RetCode GetTo(T& c)
         {
 			return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(v); });
         }
@@ -319,14 +326,14 @@ namespace gz_cfgio{
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
 			        && !detail::has_insert<T>::value
 			        && !detail::has_push<T>::value
 			        && detail::has_insert_after<T>::value,
                 bool
 			> = true
         >
-        RetCode get_to(T& c)
+        RetCode GetTo(T& c)
         {
 			auto it = c.end();
             bool it_init = false;
@@ -345,12 +352,12 @@ namespace gz_cfgio{
          */
         template <typename T,
             std::enable_if_t<
-                !detail::hasFromLua<T, LuaCfgBase>::value
+                !detail::has_from_lua<T, LuaCfgBase>::value
                     && detail::is_std_map_like<T>::value,
 			    bool
             > = true
         >
-        RetCode get_to(T& m)
+        RetCode GetTo(T& m)
         {
             return GetMapContainer(m);
 		}
@@ -359,19 +366,19 @@ namespace gz_cfgio{
             std::enable_if_t < std::is_default_constructible<T>::value,
             bool> = true
         > 
-		auto get() -> decltype(std::declval<LuaCfgBase<typename ValueTypeStack>>().get_to(std::declval<T&>()), T())
+		auto Get() -> decltype(std::declval<LuaCfgBase<typename ValueTypeStack>>().GetTo(std::declval<T&>()), T())
         {
             T data;
-            auto ret = get_to(data);
+            auto ret = GetTo(data);
             if(ret != RetCode::OK)
-                error(std::string("get data failed : ") + rc_to_str(ret));
+                Error(std::string("get data failed : ") + rc_to_str(ret));
             return std::move(data);
         }
 
         template <typename T>
         operator T()
         {
-            return get<T>();
+            return Get<T>();
         }
 
         /*
@@ -380,7 +387,7 @@ namespace gz_cfgio{
         >
         operator T()
         {
-            #error("Type is not default constructible, cannot use operator T(), try get_to instead");
+            #error("Type is not default constructible, cannot use operator T(), try GetTo instead");
 			return T();
         }
         */
@@ -388,11 +395,11 @@ namespace gz_cfgio{
         size_t CurrentSize() noexcept
         {
             if(CurrentType() == LuaValueType::Table)
-                return luaL_len(L, -1);
+                return luaL_len(L_, -1);
             return 0;
 		}
 
-        LuaCfgBase& at(const char* name)
+        LuaCfgBase& At(const char* name)
         {
             switch(m_type_stack.top())
             {
@@ -412,7 +419,7 @@ namespace gz_cfgio{
             return *this;
         }
 
-        LuaCfgBase& at(int i)
+        LuaCfgBase& At(int i)
         {
             switch(m_type_stack.top())
             {
@@ -449,7 +456,7 @@ namespace gz_cfgio{
         }
 
         int CurrentDataCountInStack() noexcept{
-            return L ? lua_gettop(L) : 0;
+            return L_ ? lua_gettop(L_) : 0;
         }
 
         void DisgardCurrent() noexcept {
@@ -461,9 +468,9 @@ namespace gz_cfgio{
 
         void Close() noexcept
         {
-            if(L){
-                lua_close(L);
-                L = nullptr;
+            if(L_){
+                lua_close(L_);
+                L_ = nullptr;
             }
             if(!m_type_stack.empty())
                 m_type_stack = ValueTypeStack();
@@ -474,9 +481,9 @@ namespace gz_cfgio{
         RetCode GetInteger(lua_Integer& data)
         {
             RetCode ret = RetCode::OK;
-            if(lua_isinteger(L, -1))
-                data = lua_tointeger(L, -1);
-            else if(lua_isnil(L, -1))
+            if(lua_isinteger(L_, -1))
+                data = lua_tointeger(L_, -1);
+            else if(lua_isnil(L_, -1))
                 ret = RetCode::NotFound;
             else
                 ret = RetCode::TypeError;
@@ -488,9 +495,9 @@ namespace gz_cfgio{
         RetCode GetNumber(lua_Number& data)
         {
             auto ret = RetCode::OK;
-            if(lua_isnumber(L, -1))
-                data = lua_tonumber(L, -1);
-            else if(lua_isnil(L, -1))
+            if(lua_isnumber(L_, -1))
+                data = lua_tonumber(L_, -1);
+            else if(lua_isnil(L_, -1))
                 ret = RetCode::NotFound;
             else
                 ret = RetCode::TypeError;
@@ -507,11 +514,11 @@ namespace gz_cfgio{
             if(CurrentType() == LuaValueType::String)
             {
                 size_t len;
-                const char* temp = lua_tolstring(L, -1, &len);
+                const char* temp = lua_tolstring(L_, -1, &len);
                 len = len / sizeof(typename std::basic_string<C, T, A>::value_type);
                 data.assign(reinterpret_cast<const typename std::basic_string<C, T, A>::value_type*>(temp), len);
             }
-            else if(lua_isnil(L, -1))
+            else if(lua_isnil(L_, -1))
                 ret = RetCode::NotFound;
             else
                 ret = RetCode::TypeError;
@@ -529,16 +536,16 @@ namespace gz_cfgio{
 
     protected:
         void DoDisgardTop() noexcept {
-            lua_pop(L, 1);
+            lua_pop(L_, 1);
             m_type_stack.pop();
         }
 
         LuaValueType GetTableEntry2Stack(int i)
         {
-            if(lua_checkstack(L, 1))
+            if(lua_checkstack(L_, 1))
             {
-                lua_pushinteger(L, i);
-                return static_cast<LuaValueType>(lua_gettable(L, -2));
+                lua_pushinteger(L_, i);
+                return static_cast<LuaValueType>(lua_gettable(L_, -2));
             }
             else
                 throw std::bad_alloc();
@@ -546,10 +553,10 @@ namespace gz_cfgio{
 
         LuaValueType GetTableEntry2Stack(const char* key_name)
         {
-            if(lua_checkstack(L, 1))
+            if(lua_checkstack(L_, 1))
             {
-                lua_pushstring(L, key_name);
-                return static_cast<LuaValueType>(lua_gettable(L, -2));
+                lua_pushstring(L_, key_name);
+                return static_cast<LuaValueType>(lua_gettable(L_, -2));
             }
             else
                 throw std::bad_alloc();
@@ -557,8 +564,8 @@ namespace gz_cfgio{
 
         LuaValueType GetGlobal2Stack(const char* name)
         {
-            if (lua_checkstack(L, 1))
-                return static_cast<LuaValueType>(lua_getglobal(L, name));
+            if (lua_checkstack(L_, 1))
+                return static_cast<LuaValueType>(lua_getglobal(L_, name));
             else
                 throw std::bad_alloc();
         }
@@ -591,15 +598,15 @@ namespace gz_cfgio{
         RetCode FillArrayInplaceFromTable(ARRAY& arr, std::function<size_t(size_t)> len_fix)
         {
             RetCode ret = RetCode::OK;
-            size_t len = luaL_len(L, -1);
+            size_t len = luaL_len(L_, -1);
             size_t need_len = len_fix(len);
             for (int i = 0; i < std::min(len, need_len); i++)
             {
                 // the index in lua table is started from 1
-                RetCode temp_ret = at(i + 1).get_to(arr[i]);
+                RetCode temp_ret = At(i + 1).GetTo(arr[i]);
                 if (temp_ret != RetCode::OK)
                 {
-                    if(temp_ret != RetCode::NotFound)//not found is not an error in non strict situation
+                    if(temp_ret != RetCode::NotFound)//not found is not an Error in non strict situation
                         return temp_ret;
                     ret = RetCode::NotFound;
                 }
@@ -619,18 +626,18 @@ namespace gz_cfgio{
 		template <typename T, typename OP>
         RetCode FillSimpleContainerFromTable(T& container, OP op)
         {
-            if (lua_checkstack(L, 2))
+            if (lua_checkstack(L_, 2))
             {
                 T c_temp;
-			    lua_pushnil(L);  // first key
-                while(lua_next(L, -2) != 0)
+			    lua_pushnil(L_);  // first key
+                while(lua_next(L_, -2) != 0)
                 {
-					m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+					m_type_stack.push(static_cast<LuaValueType>(lua_type(L_, -1)));
 				    typename T::value_type val;
-                    auto ret = get_to(val);
+                    auto ret = GetTo(val);
                     if (ret != RetCode::OK)
                     {
-						lua_pop(L, 1);//pop the key
+						lua_pop(L_, 1);//pop the key
                         return ret;
                     }
 					op(c_temp, std::move(val));
@@ -641,6 +648,9 @@ namespace gz_cfgio{
 			return RetCode::BadAlloc;
         }
 
+        /**
+		 * for containers with insert/push/insert_after method
+         */
 		template <typename T, typename OP>
         RetCode GetSimpleContainer(T& c, OP op)
         {
@@ -656,36 +666,36 @@ namespace gz_cfgio{
         RetCode FillPairFromTable(std::pair<first_type, second_type>& p)
         {
 			//check {"first" = ..., "second" = ...} format first
-            if(at("first").CurrentType() != LuaValueType::Nil)
+            if(At("first").CurrentType() != LuaValueType::Nil)
             {
-                auto ret = get_to(p.first);
+                auto ret = GetTo(p.first);
                 if (ret != RetCode::OK)
                     return ret;
-                return at("second").get_to(p.second);
+                return At("second").GetTo(p.second);
 			}
             DoDisgardTop();
 			//check {..., ...} format
-            if (lua_checkstack(L, 2))
+            if (lua_checkstack(L_, 2))
             {
                 std::function<RetCode()> get_fun[] = {
-                    [this, &p]()->RetCode { return get_to(p.first); },
-                    [this, &p]()->RetCode { return get_to(p.second); },
+                    [this, &p]()->RetCode { return GetTo(p.first); },
+                    [this, &p]()->RetCode { return GetTo(p.second); },
                 };
                 
-			    lua_pushnil(L);  // first key
+			    lua_pushnil(L_);  // first key
                 for (int i = 0; i < 2; i++)
                 {
-                    if (lua_next(L, -2) == 0)
+                    if (lua_next(L_, -2) == 0)
                         return RetCode::NotFound; //element not found
-                    m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+                    m_type_stack.push(static_cast<LuaValueType>(lua_type(L_, -1)));
                     auto ret = get_fun[i]();
                     if (ret != RetCode::OK)
                     {
-                        lua_pop(L, 1);//pop the key;
+                        lua_pop(L_, 1);//pop the key;
                         return ret;
                     }
                 }
-                lua_pop(L, 1);//pop the last key;
+                lua_pop(L_, 1);//pop the last key;
 
                 return RetCode::OK;
             }
@@ -705,11 +715,11 @@ namespace gz_cfgio{
             if(ret != RetCode::OK)
 				return;
 
-            if (lua_next(L, -2) != 0)
+            if (lua_next(L_, -2) != 0)
             {
-                m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
+                m_type_stack.push(static_cast<LuaValueType>(lua_type(L_, -1)));
                 auto& val = std::get<N>(t);
-                ret = get_to(val);
+                ret = GetTo(val);
                 //in the RetCode::OK case, the key should be popped too 
                 //since the last lua_next will not be called, which wound return 0 and pop the key
 				//we deal with all the pop case(OK & other except 'NotFound') after all this function return
@@ -732,15 +742,15 @@ namespace gz_cfgio{
 		template <typename T, size_t... Idx>
         RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>)
         {
-			if (lua_checkstack(L, 2))
+			if (lua_checkstack(L_, 2))
 			{
 				T t_temp;
-				lua_pushnil(L);  // first key
+				lua_pushnil(L_);  // first key
                 //auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
 			    RetCode ret = RetCode::OK;
                 auto dummy = {0, (DoFillTupleElem<T, Idx>(t_temp, ret), 0) ...};
                 if (ret != RetCode::NotFound)
-                    lua_pop(L, 1);
+                    lua_pop(L_, 1);
                 if (ret != RetCode::OK)
                     return ret;
 				t = std::move(t_temp);
@@ -762,18 +772,18 @@ namespace gz_cfgio{
         template <typename T>
         RetCode FillMapFromTable(T& container, detail::priority_tag<0>)
         {
-            if (lua_checkstack(L, 2))
+            if (lua_checkstack(L_, 2))
             {
 				//try the other format : {{<key>, <value>}, {{<key>, <value>}}}
-			    lua_pushnil(L);  // first key
-                while(lua_next(L, -2) != 0)
+			    lua_pushnil(L_);  // first key
+                while(lua_next(L_, -2) != 0)
                 {
 					std::pair<typename T::key_type, typename T::mapped_type> temp_pair;
-					m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
-                    auto ret = get_to(temp_pair);
+					m_type_stack.push(static_cast<LuaValueType>(lua_type(L_, -1)));
+                    auto ret = GetTo(temp_pair);
                     if (ret != RetCode::OK)
                     {
-						lua_pop(L, 1);//pop the key
+						lua_pop(L_, 1);//pop the key
                         return ret;
                     }
 					container.insert(temp_pair);
@@ -789,28 +799,28 @@ namespace gz_cfgio{
         RetCode FillMapFromTable(T& container, detail::priority_tag<1>)
         {
             auto lua_native_str_key_format = [this, &container]()->RetCode {
-                if (lua_checkstack(L, 2))
+                if (lua_checkstack(L_, 2))
                 {
-                    lua_pushnil(L);  // first key
-                    while (lua_next(L, -2) != 0)
+                    lua_pushnil(L_);  // first key
+                    while (lua_next(L_, -2) != 0)
                     {
-                        if (lua_type(L, -2) != LUA_TSTRING)//check key type
+                        if (lua_type(L_, -2) != LUA_TSTRING)//check key type
                         {
-                            lua_pop(L, 2);
+                            lua_pop(L_, 2);
                             return RetCode::TypeError;
                         }
                         typename T::key_type key;
                         typename T::mapped_type val;
 
-                        m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
-                        auto ret = get_to(val);
+                        m_type_stack.push(static_cast<LuaValueType>(lua_type(L_, -1)));
+                        auto ret = GetTo(val);
                         if (ret != RetCode::OK)
                         {
-                            lua_pop(L, 1);//pop the key
+                            lua_pop(L_, 1);//pop the key
                             return ret;
                         }
                         size_t len;
-                        const char* temp = lua_tolstring(L, -1, &len);
+                        const char* temp = lua_tolstring(L_, -1, &len);
                         len = len / sizeof(typename T::key_type::value_type);
                         key.assign(reinterpret_cast<const typename T::key_type::value_type *>(temp), len);
                         container.insert({ std::move(key), std::move(val) });
@@ -844,11 +854,11 @@ namespace gz_cfgio{
         >
         RetCode FillSimpleContainerInplace(T& container, OP op)
         {
-			int table_len = luaL_len(L, -1);
+			int table_len = luaL_len(L_, -1);
 			container.resize(table_len);
 			for (int i = 0; i < table_len; i++)
 			{
-				auto temp_ret = at(i+1).get_to(container[i]);
+				auto temp_ret = At(i+1).GetTo(container[i]);
 				if (temp_ret != RetCode::OK && temp_ret != RetCode::NotFound)//not found will be ignored
                     return temp_ret;
 			}
@@ -901,11 +911,11 @@ namespace gz_cfgio{
         }
         bool GetTableEntry2Stack(const std::string& name, int type)
         {
-            lua_pushstring(L, name.c_str());
-            if(lua_gettable(L, -2) != type)
+            lua_pushstring(L_, name.c_str());
+            if(lua_gettable(L_, -2) != type)
             {
-                error("get table entry \"" + name + "\" failed: get " + lua_typename(L, lua_type(L, -1)));
-                lua_pop(L, 1);
+                Error("get table entry \"" + name + "\" failed: get " + lua_typename(L_, lua_type(L_, -1)));
+                lua_pop(L_, 1);
                 return false;
             }
             return true;
@@ -915,8 +925,8 @@ namespace gz_cfgio{
         {
             if(GetGlobal2Stack(name) != LuaValueType::Table)
             {
-                error(std::string("type error! get type : ") + lua_typename(L, lua_type(L, -1)));
-                lua_pop(L, 1);
+                Error(std::string("type Error! get type : ") + lua_typename(L_, lua_type(L_, -1)));
+                lua_pop(L_, 1);
                 return *this;
             }
             m_type_stack.push(LuaValueType::Table);
@@ -925,10 +935,10 @@ namespace gz_cfgio{
 
         bool GetGlobal2Stack(const std::string& name, int type)
         {
-            if(lua_getglobal(L, name.c_str()) != type)
+            if(lua_getglobal(L_, name.c_str()) != type)
             {
-                error("get global \"" + name + "\" failed: get " + lua_typename(L, lua_type(L, -1)));
-                lua_pop(L, 1);
+                Error("get global \"" + name + "\" failed: get " + lua_typename(L_, lua_type(L_, -1)));
+                lua_pop(L_, 1);
                 return false;
             }
             return true;
@@ -937,21 +947,21 @@ namespace gz_cfgio{
 
     private:
         LuaErrorHandler_t m_error_cb = [](const std::string& err){
-                std::cout << "error : " << err << std::endl;
+                std::cout << "Error : " << err << std::endl;
             };
 
-        void error(const std::string& err) { if(m_error_cb) m_error_cb(err); }
+        void Error(const std::string& err) { if(m_error_cb) m_error_cb(err); }
 
     private:
         friend class LuaHandler;
-        LuaCfgBase(lua_State* l) : L(l){
+        LuaCfgBase(lua_State* l) : L_(l){
             m_type_stack.push(LuaValueType::ROOT);
         }
         LuaCfgBase(const LuaCfgBase&) = delete;
         LuaCfgBase& operator=(const LuaCfgBase&) = delete;
 
     private:
-        lua_State *L = nullptr;
+        lua_State *L_ = nullptr;
         ValueTypeStack m_type_stack;
 #if DEBUG
         std::string m_last_entry;
@@ -972,13 +982,13 @@ namespace gz_cfgio{//namespace begin
 }//namespace gz_cfgio end
 
 #define GZCFGIOLUA_FromLuaFunc(m) \
-        ret = cfg.at(#m).get_to(d.m);      \
+        ret = cfg.At(#m).GetTo(d.m);      \
         if(ret != gz_cfgio::RetCode::OK)        \
             return ret;
 
 #define GZCFGIOLUA_FromLuaFuncNonStrict(m) \
     do{ decltype(d.m) temp; \
-    if(cfg.at(#m).get_to(temp) == gz_cfgio::RetCode::OK) \
+    if(cfg.At(#m).GetTo(temp) == gz_cfgio::RetCode::OK) \
         d.m = temp; \
     }while(false);
 
@@ -990,38 +1000,38 @@ namespace gz_cfgio{//namespace begin
 
     /**
      * for types which have to access the nonpublic members, this should be define inside the TYPE
-     * the assignment will terminate when an error occurs
+     * the assignment will terminate when an Error occurs
      * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_intrusive(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE_intrusive(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode FromLua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
+    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
 
     /**
      * for types which only access the public members
-     * the assignment will terminate when an error occurs
+     * the assignment will terminate when an Error occurs
      * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode FromLua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
+    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
 
     /**
      * for types which have to access the nonpublic members, this should be define inside the TYPE
-     * for the GZCFGIOLUA_GROUP_STRICT group, the assignment would terminate when an error have occured
+     * for the GZCFGIOLUA_GROUP_STRICT group, the assignment would terminate when an Error have occured
      * for the GZCFGIOLUA_GROUP_NONSTRICT group, the assignment errors would be ignored
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_intrusive(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode FromLua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
+    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 
 #define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode FromLua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
+    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 
 
 #define GZCFGIOLUA_DEFINE_ENUMSTR(ETYPE, ...) \
-    inline gz_cfgio::RetCode EnumMap(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
+    inline gz_cfgio::RetCode enum_map(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
         static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
         static const std::pair<ETYPE, const char*> maps[] = __VA_ARGS__;    \
         if(dir == gz_cfgio::EnumStrQuery::Str2Enum) { \

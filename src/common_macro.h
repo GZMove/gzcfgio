@@ -1,7 +1,8 @@
 /**
  * @file common_macro.h
- * @author Gavin Zhao, gzmove@outlook.com
+ * @author Gavin Zhao (gzmove), gzmove@outlook.com
  * @brief define common macros
+ * @license MIT
  */
 
 #pragma once

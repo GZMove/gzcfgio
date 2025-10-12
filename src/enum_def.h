@@ -1,3 +1,10 @@
+/**
+ * @file type_check.h
+ * @author Gavin Zhao (gzmove), gzmove@outlook.com
+ * @brief helper type definitions for cfg_io
+ * @license MIT
+ */
+
 #pragma once
 
 namespace gz_cfgio {//namespace begin
@@ -30,7 +37,7 @@ namespace gz_cfgio {//namespace begin
 		Str2Enum,
 	};
 
-	enum class LuaValueType : int8_t {
+	enum class LuaValueType{
 		Nil = LUA_TNIL,
 		Boolean = LUA_TBOOLEAN,
 		Lightuserdata = LUA_TLIGHTUSERDATA,

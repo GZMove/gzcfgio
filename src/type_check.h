@@ -1,3 +1,10 @@
+/**
+ * @file type_check.h
+ * @author Gavin Zhao (gzmove), gzmove@outlook.com
+ * @brief Type trait checkers
+ * @license MIT
+ */
+
 #pragma once
 
 #include <type_traits>
@@ -31,14 +38,14 @@ namespace gz_cfgio {//namespace begin
 		struct is_std_map_like<std::unordered_multimap<Args...>> : std::true_type {};
 
         template <typename T, typename LT, typename = void>
-        struct hasFromLua : std::false_type {};
+        struct has_from_lua : std::false_type {};
 
         template <typename DataT, typename LuaT>
-        struct hasFromLua<DataT, LuaT,
+        struct has_from_lua<DataT, LuaT,
             std::enable_if_t<
             std::is_same<
             RetCode,
-            decltype(FromLua(std::declval<DataT&>(), std::declval<LuaT&>()))
+            decltype(from_lua(std::declval<DataT&>(), std::declval<LuaT&>()))
             >::value,
             void
             >
@@ -46,14 +53,14 @@ namespace gz_cfgio {//namespace begin
         };
 
         template <typename E, typename = void>
-        struct hasEnumMap : std::false_type {};
+        struct has_enum_map : std::false_type {};
 
         template <typename E>
-        struct hasEnumMap<E,
+        struct has_enum_map<E,
             std::enable_if_t<
             std::is_same<
             RetCode,
-            decltype(EnumMap(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
+            decltype(enum_map(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
             >::value,
             void
             >
