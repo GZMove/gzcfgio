@@ -216,6 +216,7 @@ namespace test_cfg_lua{
         m_err = { {1,4}, {2,'err'}, {3,6} }
         m_err1 = { a = 1, b = 'err', c = 3 }
         m_err2 = { a = 1, 2, c = 3 }
+        empty = {}
         )";
 
         auto cfg = LuaCfg::LoadBuffer(buf, strlen(buf), err_handler);
@@ -307,6 +308,8 @@ namespace test_cfg_lua{
             CHECK(sz[1] == 5);
             CHECK(sz[2] == 6);
 			CHECK_EQ(cfg.at("non").get_to(sz), RetCode::NotFound);
+			CHECK_EQ(cfg.at("empty").get_to(sz), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::array
 			std::array<int, 3> arr;
@@ -321,6 +324,8 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("arr_err0").get_to(arr), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("empty").get_to(arr), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //double[]
             double darr[3];
@@ -333,6 +338,8 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("darr_err0").get_to(darr), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("empty").get_to(darr), RetCode::NotFound);//elements not found
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::pair
             pair<int, int> p;
@@ -344,7 +351,7 @@ namespace test_cfg_lua{
             CHECK(p.first == 300);
             CHECK(p.second == 400);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
-			CHECK_EQ(cfg.at("p_err0").get_to(p), RetCode::TypeError);
+			CHECK_EQ(cfg.at("p_err0").get_to(p), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("p_err1").get_to(p), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
@@ -362,6 +369,11 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("t_err1").get_to(t), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(cfg.at("empty").get_to(t), RetCode::NotFound);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			std::tuple<> t_empty;
+			CHECK_EQ(cfg.at("empty").get_to(t_empty), RetCode::OK);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::vector
 			std::vector<int> vec;
@@ -376,6 +388,9 @@ namespace test_cfg_lua{
             CHECK_EQ(cfg.at("f_table").get_to(vec), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
             CHECK_EQ(cfg.at("non").get_to(vec), RetCode::NotFound);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+            CHECK_EQ(cfg.at("empty").get_to(vec), RetCode::OK);
+			CHECK_EQ(vec.size(), 0);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //std::stack
@@ -394,8 +409,22 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("non").get_to(stk), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+            CHECK_EQ(cfg.at("empty").get_to(stk), RetCode::OK);
+			CHECK_EQ(stk.size(), 0);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //map
+			std::map<int, int> m_i;
+			CHECK_EQ(cfg.at("m").get_to(m_i), RetCode::OK);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+			CHECK_EQ(m_i.size(), 3);
+			CHECK_EQ(m_i.at(1), 4);
+			CHECK_EQ(m_i.at(2), 5);
+			CHECK_EQ(m_i.at(3), 6);
+            CHECK_EQ(cfg.at("empty").get_to(m_i), RetCode::OK);
+			CHECK_EQ(m_i.size(), 0);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+
 			std::map<string, int> m;
 			CHECK_EQ(cfg.at("m_s").get_to(m), RetCode::OK);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
@@ -417,6 +446,9 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("non").get_to(m), RetCode::NotFound);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+            CHECK_EQ(cfg.at("empty").get_to(m), RetCode::OK);
+			CHECK_EQ(m.size(), 0);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
 			//forward_list
 			std::forward_list<int> flist;
@@ -432,6 +464,9 @@ namespace test_cfg_lua{
 			CHECK_EQ(cfg.at("f_table").get_to(flist), RetCode::TypeError);
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 			CHECK_EQ(cfg.at("non").get_to(flist), RetCode::NotFound);
+			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
+            CHECK_EQ(cfg.at("empty").get_to(flist), RetCode::OK);
+			CHECK_EQ(flist.begin(), flist.end());
 			CHECK_EQ(cfg.CurrentDataCountInStack(), 0);
 
             //int

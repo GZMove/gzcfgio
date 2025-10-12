@@ -230,7 +230,7 @@ namespace gz_cfgio{
                     ret = RetCode::TypeError;
                 break;
             case LuaValueType::Table:
-                ret = Table2ArrayInplace(arr, [](size_t){ return N; });
+                ret = FillArrayInplaceFromTable(arr, [](size_t){ return N; });
                 break;
             case LuaValueType::Nil:
                 ret = RetCode::NotFound;
@@ -563,31 +563,6 @@ namespace gz_cfgio{
                 throw std::bad_alloc();
         }
 
-        /**
-         * @param len_fix input table length, and return real need length
-         */
-        template<typename ARRAY>
-        RetCode Table2ArrayInplace(ARRAY& arr, std::function<size_t(size_t)> len_fix)
-        {
-            RetCode ret = RetCode::OK;
-            size_t len = luaL_len(L, -1);
-            size_t need_len = len_fix(len);
-            for (int i = 0; i < std::min(len, need_len); i++)
-            {
-                // the index in lua table is started from 1
-                RetCode temp_ret = at(i + 1).get_to(arr[i]);
-                if (temp_ret != RetCode::OK)
-                {
-                    if(temp_ret != RetCode::NotFound)//not found is not an error in nonstrict situation
-                        return temp_ret;
-                    ret = RetCode::NotFound;
-                }
-            }
-            if(need_len > len)
-                return RetCode::NotFound;
-            return ret;
-        }
-
         template<typename T, typename DO_FUN, typename OP>
         RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op)
         {
@@ -609,11 +584,36 @@ namespace gz_cfgio{
             return ret;
         }
 
+        /**
+         * @param len_fix input table length, and return real need length
+         */
+        template<typename ARRAY>
+        RetCode FillArrayInplaceFromTable(ARRAY& arr, std::function<size_t(size_t)> len_fix)
+        {
+            RetCode ret = RetCode::OK;
+            size_t len = luaL_len(L, -1);
+            size_t need_len = len_fix(len);
+            for (int i = 0; i < std::min(len, need_len); i++)
+            {
+                // the index in lua table is started from 1
+                RetCode temp_ret = at(i + 1).get_to(arr[i]);
+                if (temp_ret != RetCode::OK)
+                {
+                    if(temp_ret != RetCode::NotFound)//not found is not an error in non strict situation
+                        return temp_ret;
+                    ret = RetCode::NotFound;
+                }
+            }
+            if(need_len > len)
+                return RetCode::NotFound;
+            return ret;
+        }
+
         template <typename T>
         RetCode GetArrayInplace(T& arr, std::function<size_t(size_t)> len_fix)
         {
             using namespace std::placeholders;
-            return CommonGetTableFlow(arr, std::bind(&LuaCfgBase::Table2ArrayInplace<T>, this, _1, _2), len_fix);
+            return CommonGetTableFlow(arr, std::bind(&LuaCfgBase::FillArrayInplaceFromTable<T>, this, _1, _2), len_fix);
 		}
 
 		template <typename T, typename OP>
@@ -676,7 +676,7 @@ namespace gz_cfgio{
                 for (int i = 0; i < 2; i++)
                 {
                     if (lua_next(L, -2) == 0)
-                        return RetCode::TypeError; //the table not match the pair type, so return type error
+                        return RetCode::NotFound; //element not found
                     m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
                     auto ret = get_fun[i]();
                     if (ret != RetCode::OK)
@@ -710,37 +710,40 @@ namespace gz_cfgio{
                 m_type_stack.push(static_cast<LuaValueType>(lua_type(L, -1)));
                 auto& val = std::get<N>(t);
                 ret = get_to(val);
-                if (ret != RetCode::OK)
-                {
-                    lua_pop(L, 1);//pop the key
+                //in the RetCode::OK case, the key should be popped too 
+                //since the last lua_next will not be called, which wound return 0 and pop the key
+				//we deal with all the pop case(OK & other except 'NotFound') after all this function return
+				if (ret != RetCode::OK)
                     return;
-                }
             }
             else
 			    ret = RetCode::NotFound;
 		}
 
-        template <typename T, size_t ...Idx>
-        RetCode FillTupleElem(T& t, std::index_sequence<Idx...>)
+        /**
+		 * for the empty tuple
+         */
+		template <size_t... Idx>
+        RetCode FillTupleFromTable(std::tuple<>& t, std::index_sequence<Idx...>)
         {
-			RetCode ret = RetCode::OK;
-            auto nouse = {(DoFillTupleElem<T, Idx>(t, ret), 0) ...};
-            return ret;
-		}
+			return RetCode::OK;
+        }
 
-		template <typename ...Args>
-        RetCode FillTupleFromTable(std::tuple<Args...>& t)
+		template <typename T, size_t... Idx>
+        RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>)
         {
 			if (lua_checkstack(L, 2))
 			{
-				std::tuple<Args...> t_temp;
+				T t_temp;
 				lua_pushnil(L);  // first key
-                auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
-                if(ret != RetCode::OK)
-					return ret;
-				t = std::move(t_temp);
+                //auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
+			    RetCode ret = RetCode::OK;
+                auto dummy = {0, (DoFillTupleElem<T, Idx>(t_temp, ret), 0) ...};
                 if (ret != RetCode::NotFound)
                     lua_pop(L, 1);
+                if (ret != RetCode::OK)
+                    return ret;
+				t = std::move(t_temp);
 				return RetCode::OK;
 			}
 			return RetCode::BadAlloc;
@@ -750,24 +753,10 @@ namespace gz_cfgio{
         RetCode GetTuple(std::tuple<Args...>& t)
         {
             using namespace std::placeholders;
-            return CommonGetTableFlow(t, std::bind(&LuaCfgBase::FillTupleFromTable<Args...>, this, _1), nullptr);
-		}
-
-		template<typename T,
-			std::enable_if_t<detail::is_std_string<T>::value, bool> = true
-        >
-        RetCode GetMapKey(T& key)
-		{
-			if (lua_isstring(L, -1))
-			{
-				size_t len;
-				const char* temp = lua_tolstring(L, -1, &len);
-				len = len / sizeof(typename T::value_type);
-				key.assign(reinterpret_cast<const typename T::value_type*>(temp), len);
-                return RetCode::OK;
-			}
-			//Do not pop the key here, it will be poped in the end of lua_next
-			return RetCode::TypeError;
+            return CommonGetTableFlow(t,
+                [this](std::tuple<Args...>& t, void*) { return FillTupleFromTable(t, std::index_sequence_for<Args...>{}); },
+                nullptr
+            );
 		}
 
         template <typename T>
@@ -831,7 +820,7 @@ namespace gz_cfgio{
             };
 
             if (lua_native_str_key_format() != RetCode::OK)
-                return FillMapFromTable(container, detail::priority_tag<0>());
+                return FillMapFromTable(container, detail::priority_tag<0>{});
             return RetCode::OK;
         }
 
@@ -840,7 +829,7 @@ namespace gz_cfgio{
         {
             using namespace std::placeholders;
             T c_temp;
-            auto ret = CommonGetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>()); }, nullptr);
+            auto ret = CommonGetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>{}); }, nullptr);
             if(ret == RetCode::OK)
 				c = std::move(c_temp);
             return ret;
