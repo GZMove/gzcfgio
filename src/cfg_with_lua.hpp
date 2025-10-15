@@ -860,6 +860,7 @@ namespace gz_cfgio{
                     }
                     return RetCode::OK;
                 }
+                return RetCode::BadAlloc;
             };
 
             if (lua_native_str_key_format() != RetCode::OK)
