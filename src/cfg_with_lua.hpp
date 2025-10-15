@@ -9,9 +9,10 @@
 #define INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_
 
 #include <cstring>
-#include <stdint.h>
-#include <assert.h>
+#include <cstdint>
+#include <cassert>
 #include <functional>
+#include <tuple>
 #include <vector>
 #include <stack>
 #include <array>
@@ -23,6 +24,13 @@
 #include "type_check.h"
 #include "common_macro.h"
 
+namespace {
+    int dump_func(lua_State* L, const void* p, size_t sz, void* ud)
+    {
+        std::cout << std::string((const char*)p, sz) << std::endl;
+        return 0;
+    }
+}
 namespace gz_cfgio{
  
     typedef std::function<void(const std::string&)> LuaErrorHandler_t;
@@ -289,6 +297,28 @@ namespace gz_cfgio{
 			return GetTuple(t);
         }
 
+        template <typename C,
+            std::enable_if_t<
+                detail::has_insert_const_iterator_hint<C>::value,
+			    bool
+			> = true
+        >
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>)
+        {
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), v); });
+		}
+
+        template <typename C,
+            std::enable_if_t<
+                detail::has_insert_rvalue<C>::value,
+			    bool
+			> = true
+        >
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<1>)
+        {
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(v); });
+		}
+
         /**
 		 * for containers with insert method
          */
@@ -302,7 +332,7 @@ namespace gz_cfgio{
         >
         RetCode GetTo(T& c)
         {
-			return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.insert(c.end(), v); });
+			return GetToContainerWithInsert(c, detail::priority_tag<1>{});
 		}
 
         /**
@@ -366,13 +396,13 @@ namespace gz_cfgio{
             std::enable_if_t < std::is_default_constructible<T>::value,
             bool> = true
         > 
-		auto Get() -> decltype(std::declval<LuaCfgBase<typename ValueTypeStack>>().GetTo(std::declval<T&>()), T())
+		auto Get() -> decltype(std::declval<LuaCfgBase>().GetTo(std::declval<T&>()), T())
         {
             T data;
             auto ret = GetTo(data);
             if(ret != RetCode::OK)
                 Error(std::string("get data failed : ") + rc_to_str(ret));
-            return std::move(data);
+            return data;
         }
 
         template <typename T>
@@ -569,6 +599,9 @@ namespace gz_cfgio{
             else
                 throw std::bad_alloc();
         }
+
+		////////////////////////////////////////////////////////////////////
+		//template function for container filling from table
 
         template<typename T, typename DO_FUN, typename OP>
         RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op)
@@ -845,6 +878,9 @@ namespace gz_cfgio{
             return ret;
         }
 
+		//template function for container filling from table end
+		//////////////////////////////////////////////////////////////////////
+
         /*
         template <typename T, typename OP,
             std::enable_if_t <
@@ -1001,9 +1037,9 @@ namespace gz_cfgio{//namespace begin
     /**
      * for types which have to access the nonpublic members, this should be define inside the TYPE
      * the assignment will terminate when an Error occurs
-     * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_intrusive(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
+     * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
      */
-#define GZCFGIOLUA_DEFINE_BRIDGE_intrusive(TYPE, ...) \
+#define GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
     friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
 
@@ -1021,7 +1057,7 @@ namespace gz_cfgio{//namespace begin
      * for the GZCFGIOLUA_GROUP_STRICT group, the assignment would terminate when an Error have occured
      * for the GZCFGIOLUA_GROUP_NONSTRICT group, the assignment errors would be ignored
      */
-#define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_intrusive(TYPE, ...) \
+#define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, ...) \
     template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
     friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 

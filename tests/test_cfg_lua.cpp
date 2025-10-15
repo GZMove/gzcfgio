@@ -5,6 +5,7 @@
 #include <forward_list>
 #include <stack>
 #include <queue>
+#include <list>
 #include <set>
 #include <map>
 #include <unordered_set>
@@ -795,7 +796,7 @@ namespace test_cfg_lua{
         string stringd;
 
         public:
-        GZCFGIOLUA_DEFINE_BRIDGE_intrusive(MacroTest, inta, doubleb, floatc, stringd)
+        GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE(MacroTest, inta, doubleb, floatc, stringd)
     };
 
     class MacroTest2

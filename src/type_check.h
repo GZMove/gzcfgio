@@ -43,10 +43,10 @@ namespace gz_cfgio {//namespace begin
         template <typename DataT, typename LuaT>
         struct has_from_lua<DataT, LuaT,
             std::enable_if_t<
-            std::is_same<
-            RetCode,
-            decltype(from_lua(std::declval<DataT&>(), std::declval<LuaT&>()))
-            >::value,
+                std::is_same<
+                    RetCode,
+                    decltype(from_lua(std::declval<DataT&>(), std::declval<LuaT&>()))
+                >::value,
             void
             >
         > : std::true_type {
@@ -58,30 +58,47 @@ namespace gz_cfgio {//namespace begin
         template <typename E>
         struct has_enum_map<E,
             std::enable_if_t<
-            std::is_same<
-            RetCode,
-            decltype(enum_map(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
-            >::value,
+                std::is_same<
+                    RetCode,
+                    decltype(enum_map(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
+                >::value,
             void
             >
         > : std::true_type {
         };
 
+		// insert(value_type&&)
+		template <typename C, typename = void>
+		struct has_insert_rvalue : std::false_type {};
+
+		template <typename C>
+		struct has_insert_rvalue<C, 
+            std::void_t<
+			    decltype(std::declval<C&>().insert(std::declval<typename C::value_type&&>()))
+			>
+        > : std::true_type {};
+
         template <typename Container, typename = void>
-        struct has_insert : std::false_type {};
+        struct has_insert_const_iterator_hint : std::false_type {};
 
         template <typename C>
-        struct has_insert<C,
-            std::void_t<decltype(std::declval<C>().insert(std::declval<C>().end(), std::declval<C::value_type>()))>
+        struct has_insert_const_iterator_hint<C,
+            std::void_t<decltype(std::declval<C&>().insert(std::declval<C&>().end(), std::declval<typename C::value_type>()))>
         > : std::true_type {
         };
+
+		template <typename C>
+		struct has_insert : std::bool_constant<
+			has_insert_rvalue<C>::value
+			|| has_insert_const_iterator_hint<C>::value
+		> {};
 
         template <typename Container, typename = void>
         struct has_push : std::false_type {};
 
         template <typename Container>
         struct has_push<Container,
-            std::void_t<decltype(std::declval<Container>().push(std::declval<Container::value_type>()))>
+            std::void_t<decltype(std::declval<Container>().push(std::declval<typename Container::value_type>()))>
         > : std::true_type {
         };
 
@@ -91,9 +108,9 @@ namespace gz_cfgio {//namespace begin
         template <typename C>
         struct has_insert_after<C,
             std::enable_if_t<
-            std::is_same<typename C::iterator,
-            decltype(std::declval<C>().insert_after(std::declval<C>().before_begin(), std::declval<C::value_type>()))
-            >::value,
+                std::is_same<typename C::iterator,
+                    decltype(std::declval<C>().insert_after(std::declval<C>().before_begin(), std::declval<typename C::value_type>()))
+                >::value,
             void
             >
         > : std::true_type {
