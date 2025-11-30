@@ -6,6 +6,24 @@
  */
 
 #pragma once
+/**
+ * By default, Visual Studio always returns the value 199711L for the __cplusplus preprocessor macro; 
+ * unless the /Zc:__cplusplus option is specified <https://learn.microsoft.com/en-us/cpp/build/reference/zc-cplusplus?view=msvc-170>
+ */ 
+#if !defined(GZ_HAS_CPP_23) && !defined(GZ_HAS_CPP_20) && !defined(GZ_HAS_CPP_17) && !defined(GZ_HAS_CPP_14)
+#if (defined(__cplusplus) && __cplusplus > 202002L) || (defined(_MSVC_LANG) && _MSVC_LANG > 202002L)
+#define GZ_HAS_CPP_23
+#define GZ_HAS_CPP_20
+#define GZ_HAS_CPP_17
+#elif (defined(__cplusplus) && __cplusplus > 201703L) || (defined(_MSVC_LANG) && _MSVC_LANG > 201703L)
+#define GZ_HAS_CPP_20
+#define GZ_HAS_CPP_17
+#elif (defined(__cplusplus) && __cplusplus > 201402L) || (defined(_HAS_CXX17) && _HAS_CXX17 == 1)
+#define GZ_HAS_CPP_17
+#endif
+//minimal required version
+#define GZ_HAS_CPP_14
+#endif
 
 #define GZ_EXPAND(...) __VA_ARGS__
 

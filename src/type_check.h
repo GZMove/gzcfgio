@@ -13,14 +13,63 @@
 #include <unordered_map>
 
 #include "enum_def.h"
+#include "common_macro.h"
 
 namespace gz_cfgio {//namespace begin
     namespace detail {
+#ifdef __cpp_lib_void_t
+        using std::void_t;
+#else
+		template< class... >
+		using void_t = void;
+#endif
+
+#ifdef __cpp_lib_logical_traits
+        using std::disjunction;
+#else
+		template<typename...>
+		struct disjunction : std::false_type {};
+
+		template<typename B1>
+		struct disjunction<B1> : B1 {};
+
+		template<typename B1, typename... Bn>
+		struct disjunction<B1, Bn...>
+			: std::conditional_t<bool(B1::value), B1, disjunction<Bn...>> {
+		};
+#endif
+        /**
+         * from mscv stl
+         */
+		template <typename _Ty, typename ... _Types>
+		constexpr bool is_any_of_v = // true if and only if _Ty is in _Types
+			disjunction<std::is_same<_Ty, _Types>...>::value;
+
+        template<typename T>
+        constexpr bool is_character = is_any_of_v< std::remove_cv_t<T>, char, signed char, unsigned char,
+#ifdef __cpp_char8_t
+			char8_t,
+#endif
+			wchar_t, char16_t, char32_t
+        >;
+
 		template<typename T>
 		struct is_std_string : std::false_type {};
 
 		template<typename CharT, typename Traits, typename Alloc>
 		struct is_std_string<std::basic_string<CharT, Traits, Alloc>> : std::true_type {};
+
+        template<typename T>
+        struct is_std_pair : std::false_type {};
+
+        template<typename T1, typename T2>
+        struct is_std_pair<std::pair<T1, T2>> : std::true_type {};
+
+        template<typename T>
+        struct is_std_tuple : std::false_type {};
+
+        template <typename... Args>
+        struct is_std_tuple<std::tuple<Args...>> : std::true_type {};
 
 		template<typename T>
 		struct is_std_map_like : std::false_type {};
@@ -52,6 +101,24 @@ namespace gz_cfgio {//namespace begin
         > : std::true_type {
         };
 
+		template <typename T, typename = void>
+		struct has_iterator : std::false_type {};
+
+        template <typename T>
+        struct has_iterator<T,
+            void_t<typename T::const_iterator>
+        > : std::true_type {
+        };
+
+		template <typename T, typename = void>
+		struct has_container : std::false_type {};
+
+        template <typename T>
+        struct has_container <T,
+            void_t<typename T::container_type>
+        > : std::true_type {
+        };
+
         template <typename E, typename = void>
         struct has_enum_map : std::false_type {};
 
@@ -73,7 +140,7 @@ namespace gz_cfgio {//namespace begin
 
 		template <typename C>
 		struct has_insert_rvalue<C, 
-            std::void_t<
+            void_t<
 			    decltype(std::declval<C&>().insert(std::declval<typename C::value_type&&>()))
 			>
         > : std::true_type {};
@@ -83,12 +150,12 @@ namespace gz_cfgio {//namespace begin
 
         template <typename C>
         struct has_insert_const_iterator_hint<C,
-            std::void_t<decltype(std::declval<C&>().insert(std::declval<C&>().end(), std::declval<typename C::value_type>()))>
+            void_t<decltype(std::declval<C&>().insert(std::declval<C&>().end(), std::declval<typename C::value_type>()))>
         > : std::true_type {
         };
 
 		template <typename C>
-		struct has_insert : std::bool_constant<
+		struct has_insert : std::integral_constant<bool,
 			has_insert_rvalue<C>::value
 			|| has_insert_const_iterator_hint<C>::value
 		> {};
@@ -98,7 +165,7 @@ namespace gz_cfgio {//namespace begin
 
         template <typename Container>
         struct has_push<Container,
-            std::void_t<decltype(std::declval<Container>().push(std::declval<typename Container::value_type>()))>
+            void_t<decltype(std::declval<Container>().push(std::declval<typename Container::value_type>()))>
         > : std::true_type {
         };
 
@@ -123,7 +190,7 @@ namespace gz_cfgio {//namespace begin
         struct is_str_key_pair<T,
             std::enable_if_t<
                 is_std_string<std::remove_cv_t<typename T::first_type>>::value,
-			    std::void_t<typename T::second_type>
+			    void_t<typename T::second_type>
 			>
         > : std::true_type {};
 

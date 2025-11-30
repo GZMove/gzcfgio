@@ -1,15 +1,7 @@
 #include <fstream>
-#define DEBUG 1
-#include <cfg_with_lua.hpp>
-#include <deque>
-#include <forward_list>
-#include <stack>
-#include <queue>
-#include <list>
-#include <set>
-#include <map>
-#include <unordered_set>
-#include <unordered_map>
+#include <cfg_lua_macros.h>
+
+#include "test_cfg_lua.h"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
@@ -89,65 +81,6 @@ namespace test_cfg_lua{
         cfg4 = LuaCfg::CreateEmptyCfg();
         CHECK_EQ(cfg4.CurrentType(), LuaValueType::ROOT);
     }
-
-    struct InnerType0{
-        int iia;
-        double iib;
-    };
-    GZCFGIOLUA_DEFINE_BRIDGE(InnerType0, iia, iib);
-
-    struct InnerType{
-        int ia;
-        double ib;
-        InnerType0 ic;
-    };
-
-    GZCFGIOLUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
-
-    enum EInner{
-        ei_0,
-        ei_1,
-    };
-    enum class ECTest{
-        ec_0,
-        ec_1,
-    };
-    struct AllTypes{
-        int a;
-        double b;
-        float c;
-        string d;
-        char e;
-        InnerType f;
-        EInner g;
-        char sz[16];
-        double darr[3];
-        vector<int> vec;
-        ECTest ec;
-        array<int, 3> arr;
-        list<int> li;
-        deque<int> deq;
-        set<int> st;
-		multiset<int> mst;
-        unordered_set<int> ust;
-		unordered_multiset<int> umst;
-		stack<int> stk;
-		queue<int> que;
-		priority_queue<int> pque;
-		forward_list<int> flist;
-        map<int, int> m;
-		multimap<int, int> mm;
-		unordered_map<int, int> um;
-		unordered_multimap<int, int> umm;
-        
-        map<string, int> m_s;
-		multimap<string, int> mm_s;
-		unordered_map<string, int> um_s;
-		unordered_multimap<string, int> umm_s;
-    };
-
-    GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr, li, deq, st, 
-        mst, ust, umst, stk, que, pque, flist, m, mm, um, umm, m_s, mm_s, um_s, umm_s)
 
     ////////////////////////////////////////////////////////
     // Test from

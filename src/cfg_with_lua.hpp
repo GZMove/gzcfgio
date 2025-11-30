@@ -231,7 +231,11 @@ namespace gz_cfgio{
             switch (CurrentType())
             {
             case LuaValueType::String:
-                if(std::is_integral<T>::value)
+#ifdef __cpp_if_constexpr 
+				if constexpr (detail::is_character<T>)
+#else
+                if(detail::is_character<T>)
+#endif
                 {
                     size_t len;
                     const char *temp = lua_tolstring(L_, -1, &len);
@@ -990,7 +994,6 @@ namespace gz_cfgio{
         void Error(const std::string& err) { if(m_error_cb) m_error_cb(err); }
 
     private:
-        friend class LuaHandler;
         LuaCfgBase(lua_State* l) : L_(l){
             m_type_stack.push(LuaValueType::ROOT);
         }
@@ -1005,81 +1008,5 @@ namespace gz_cfgio{
 #endif
     };
 }
-
-namespace gz_cfgio{//namespace begin
-
-    template <typename >
-    struct isLuaCfgBase : std::false_type{};
-
-    template <typename T>
-    struct isLuaCfgBase<LuaCfgBase<T>> : std::true_type{};
-
-    using LuaCfg = LuaCfgBase<>;
-
-}//namespace gz_cfgio end
-
-#define GZCFGIOLUA_FromLuaFunc(m) \
-        ret = cfg.At(#m).GetTo(d.m);      \
-        if(ret != gz_cfgio::RetCode::OK)        \
-            return ret;
-
-#define GZCFGIOLUA_FromLuaFuncNonStrict(m) \
-    do{ decltype(d.m) temp; \
-    if(cfg.At(#m).GetTo(temp) == gz_cfgio::RetCode::OK) \
-        d.m = temp; \
-    }while(false);
-
-#define GZCFGIOLUA_GROUP_STRICT(...) \
-    GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__)
-
-#define GZCFGIOLUA_GROUP_NONSTRICT(...) \
-    GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFuncNonStrict, __VA_ARGS__)
-
-    /**
-     * for types which have to access the nonpublic members, this should be define inside the TYPE
-     * the assignment will terminate when an Error occurs
-     * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
-     */
-#define GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
-
-    /**
-     * for types which only access the public members
-     * the assignment will terminate when an Error occurs
-     * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
-     */
-#define GZCFGIOLUA_DEFINE_BRIDGE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;}
-
-    /**
-     * for types which have to access the nonpublic members, this should be define inside the TYPE
-     * for the GZCFGIOLUA_GROUP_STRICT group, the assignment would terminate when an Error have occured
-     * for the GZCFGIOLUA_GROUP_NONSTRICT group, the assignment errors would be ignored
-     */
-#define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
-
-#define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
-
-
-#define GZCFGIOLUA_DEFINE_ENUMSTR(ETYPE, ...) \
-    inline gz_cfgio::RetCode enum_map(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
-        static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
-        static const std::pair<ETYPE, const char*> maps[] = __VA_ARGS__;    \
-        if(dir == gz_cfgio::EnumStrQuery::Str2Enum) { \
-            auto it = std::find_if(std::begin(maps), std::end(maps), [s](const std::pair<ETYPE, const char*>& i)->bool{ return s == i.second;}); \
-            if(it != std::end(maps)) { e = it->first; return gz_cfgio::RetCode::OK; }  \
-            else return gz_cfgio::RetCode::NotFound;    \
-        } else {   \
-            auto it = std::find_if(std::begin(maps), std::end(maps), [e](const std::pair<ETYPE, const char*>& i)->bool{ return e == i.first;}); \
-            if(it != std::end(maps)) { s = it->second; return gz_cfgio::RetCode::OK; }  \
-            else return gz_cfgio::RetCode::NotFound;    \
-        }  \
-    }
 
 #endif //INCLUDE_GZ_CFGIO_CFG_AS_LUA_H_

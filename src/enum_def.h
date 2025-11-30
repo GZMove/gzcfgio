@@ -17,7 +17,7 @@ namespace gz_cfgio {//namespace begin
 		BadAlloc,
 	};
 
-	const char* rc_to_str(RetCode rc)
+	inline const char* rc_to_str(RetCode rc)
 	{
 		static const char* maps[] = {
 			/*[static_cast<int>(RetCode::OK)] = */"OK",
