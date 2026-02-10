@@ -34,6 +34,12 @@ else()
     set(MAIN_PROJECT OFF)
 endif()
 
+add_library(luacfgio
+    "src/lua_cfg_nomad.cpp"
+    "src/lua_cfg_io.cpp")
+
+target_link_libraries(luacfgio PUBLIC lua_depend_in)
+
 #build test when this is the main project
 if(MAIN_PROJECT)
     option(gzcfgio_build_test "build the test cases" on)

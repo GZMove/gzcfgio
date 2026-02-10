@@ -1,4 +1,5 @@
 #pragma once
+#define _HAS_ITERATOR_DEBUGGING 0
 #include <vector>
 #include <string>
 #include <list>
@@ -14,7 +15,7 @@
 
 #include "cfg_lua_macros.h"
 
-namespace test_cfg_lua {
+namespace test_luacfgio{
 	using namespace std;
 
 	struct InnerType0 {
@@ -72,7 +73,7 @@ namespace test_cfg_lua {
 
 	GZCFGIOLUA_DEFINE_BRIDGE(InnerType0, iia, iib);
 	/*
-	template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> gz_cfgio::RetCode from_lua(InnerType0& d, Cfg& cfg) {
+	template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> gz_cfgio::RetCode from_lua(InnerType0& d, Cfg& cfg) {
 		gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; ret = cfg.At("iia").GetTo(d.iia); if (ret != gz_cfgio::RetCode::OK) return ret; ret = cfg.At("iib").GetTo(d.iib); if (ret != gz_cfgio::RetCode::OK) return ret; return ret;
 	}
 	template <typename OStream, typename Oper> inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputHelper<InnerType0, Oper>& output) {
@@ -80,7 +81,7 @@ namespace test_cfg_lua {
 	};
 	*/
 	/*
-	template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgBase<Cfg>::value, bool> = false> gz_cfgio::RetCode from_lua(InnerType0& d, Cfg& cfg) {
+	template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> gz_cfgio::RetCode from_lua(InnerType0& d, Cfg& cfg) {
 		gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; ret = cfg.At("iia").GetTo(d.iia); if (ret != gz_cfgio::RetCode::OK) return ret; ret = cfg.At("iib").GetTo(d.iib); if (ret != gz_cfgio::RetCode::OK) return ret; return ret;
 	}
 	template <typename OStream, typename Oper>

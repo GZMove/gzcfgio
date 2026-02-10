@@ -1,5 +1,6 @@
 #pragma once
 
+#define _HAS_ITERATOR_DEBUGGING 0
 #include <sstream>
 #include <deque>
 #include <list>
@@ -12,7 +13,8 @@
 #include <queue>
 
 #include <doctest.h>
-#include "cfg_with_lua.hpp"
+//#include "cfg_with_lua.hpp"
+#include "enum_def.h"
 #include "cfg_lua_output.hpp"
 #include "test_cfg_lua.h"
 
@@ -266,7 +268,7 @@ TEST_CASE("test lua output stl")
 
 TEST_CASE("test struct")
 {
-	using namespace test_cfg_lua;
+	using namespace test_luacfgio;
 	using namespace gz_cfgio;
 	InnerType0 t = { 1, 2.34 };
 	std::ostringstream os;

@@ -21,63 +21,6 @@ namespace gz_cfgio {
 		const T& content;
 	};
 
-	template <typename T, typename Oper = LuaOutputOper<T>>
-	class LuaOutputHelper{
-	public:
-		explicit LuaOutputHelper(const T& content, const char* name = nullptr)
-			: oper_(name)
-			, content_tag_({ content })
-		{
-		}
-
-		LuaOutputHelper& SetIndent(OutputIndent* indent) noexcept
-		{
-			oper_.SetIndent(indent);
-			return *this;
-		}
-
-		LuaOutputHelper& OnlyChildren() noexcept
-		{
-			oper_.OnlyChildren();
-			return *this;
-		}
-
-		bool IsOnlyChildren() const noexcept
-		{
-			return oper_.IsOnlyChildren();
-		}
-
-		template <typename OStream>
-		void BeforeContent(OStream& os) const
-		{
-			oper_.BeforeContent(os);
-		}
-
-		template <typename OStream>
-		void AfterContent(OStream& os) const
-		{
-			oper_.AfterContent(os);
-		}
-
-		void IncreaseIndent() noexcept
-		{
-			oper_.IncreaseIndent();
-		}
-
-		void RestoreIndent() noexcept
-		{
-			oper_.RestoreIndent();
-		}
-
-		const LuaOutputTag<T>& ContentTag() const {
-			return content_tag_;
-		}
-
-	private:
-		LuaOutputTag<T> content_tag_;
-		Oper oper_;
-	};
-
 	template <typename T>
 	class LuaOutputOperBase{
 	public:
@@ -207,6 +150,63 @@ namespace gz_cfgio {
 	> : public LuaOutputOperNotRoot<T> {
 	public:
 		using LuaOutputOperNotRoot::LuaOutputOperNotRoot;
+	};
+
+	template <typename T, typename Oper = LuaOutputOper<T>>
+	class LuaOutputHelper{
+	public:
+		explicit LuaOutputHelper(const T& content, const char* name = nullptr)
+			: oper_(name)
+			, content_tag_({ content })
+		{
+		}
+
+		LuaOutputHelper& SetIndent(OutputIndent* indent) noexcept
+		{
+			oper_.SetIndent(indent);
+			return *this;
+		}
+
+		LuaOutputHelper& OnlyChildren() noexcept
+		{
+			oper_.OnlyChildren();
+			return *this;
+		}
+
+		bool IsOnlyChildren() const noexcept
+		{
+			return oper_.IsOnlyChildren();
+		}
+
+		template <typename OStream>
+		void BeforeContent(OStream& os) const
+		{
+			oper_.BeforeContent(os);
+		}
+
+		template <typename OStream>
+		void AfterContent(OStream& os) const
+		{
+			oper_.AfterContent(os);
+		}
+
+		void IncreaseIndent() noexcept
+		{
+			oper_.IncreaseIndent();
+		}
+
+		void RestoreIndent() noexcept
+		{
+			oper_.RestoreIndent();
+		}
+
+		const LuaOutputTag<T>& ContentTag() const {
+			return content_tag_;
+		}
+
+	private:
+		LuaOutputTag<T> content_tag_;
+		Oper oper_;
 	};
 
 	template <typename T>

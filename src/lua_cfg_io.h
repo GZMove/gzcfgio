@@ -1,0 +1,700 @@
+#ifndef CFGIO_LUA_CFG_IO_H_
+#define CFGIO_LUA_CFG_IO_H_
+
+#include "lua_cfg_nomad.h"
+#include <memory>
+
+namespace gz_cfgio {
+    class LuaCfgIo {
+    public:
+        static LuaCfgIo New(std::string *error_info = nullptr);
+        static LuaCfgIo LoadFile(const std::string& file_path, std::string *error_info = nullptr);
+        static LuaCfgIo LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr);
+
+		LuaCfgIo(const LuaCfgIo& other) = delete;
+        LuaCfgIo(LuaCfgIo&& other) noexcept;
+        LuaCfgIo& operator=(const LuaCfgIo& other) = delete;
+        LuaCfgIo& operator=(LuaCfgIo&& other);
+
+        ~LuaCfgIo() noexcept
+        {
+            Release();
+        }
+
+        void Release() noexcept;
+
+		LuaCfgIo At(int index);
+        LuaCfgIo At(const char* name);
+        LuaCfgIo operator[](const char* name);
+
+        bool Good() const noexcept
+        {
+            return error_code_ == RetCode::OK;
+        }
+
+        RetCode ErrorCode() const noexcept
+        {
+            return error_code_;
+        }
+
+        LuaValueType LuaType() const noexcept
+        {
+            return type_;
+		}
+        /**
+         * for the types which have defined specific from_lua function
+         */
+        template <typename T,
+            std::enable_if_t<
+            detail::has_from_lua<T, LuaCfgIo>::value,
+            bool
+            > = true
+        >
+        RetCode GetTo(T& data)
+        {
+            if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
+				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
+            return from_lua(data, *this);
+        }
+
+        template <typename T,
+            std::enable_if_t<
+            !detail::has_from_lua<T, LuaCfgIo>::value,
+            bool
+            > = true
+        >
+        RetCode GetTo(T& data)
+        {
+            if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
+				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
+			return GetToImpl(data);
+        }
+
+        template <typename T,
+            std::enable_if_t < std::is_default_constructible<T>::value, bool> = true
+        >
+        auto Get() -> decltype(std::declval<LuaCfgIo>().GetTo(std::declval<T&>()), T())
+        {
+            T data;
+            auto ret = GetTo(data);
+            if (ret != RetCode::OK)
+				error_code_ = ret;
+            return data;
+        }
+
+        template <typename T>
+        operator T()
+        {
+            return Get<T>();
+        }
+
+    private:
+        LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaTreeNodeHandle&& node);
+        LuaCfgIo(RetCode err_code);
+
+        LuaCfgIo AtImpl(const char* name, int stack_index = 0);
+        LuaCfgIo CreateOrphanFromStack(int stack_index);
+
+        template <typename Integer,
+            std::enable_if_t<
+                std::is_integral<Integer>::value || std::is_enum<Integer>::value,
+                bool
+            > = true
+        >
+        RetCode GetInteger(Integer & data)
+        {
+            auto L = lua_nomad_->L();
+            auto const stack_index = node_->stack_index;
+            if (lua_isinteger(L, stack_index))
+            {
+                data = static_cast<Integer>(lua_tointeger(L, stack_index));
+                return RetCode::OK;
+            }
+            //else if (lua_isnil(L, stack_index_))
+             //   return RetCode::NotFound;
+            else
+            {
+                return RetCode::TypeError;
+            }
+        }
+
+        template <typename Float,
+            std::enable_if_t<
+                std::is_floating_point<Float>::value,
+                bool
+            > = true
+        > 
+        RetCode GetNumber(Float& data)
+        {
+            auto L = lua_nomad_->L();
+            auto const stack_index = node_->stack_index;
+            if (lua_isnumber(L, stack_index))
+            {
+                data = static_cast<Float>(lua_tonumber(L, stack_index));
+                return RetCode::OK;
+            }
+            //else if (lua_isnil(L, stack_index_))
+             //   return RetCode::NotFound;
+            else
+                return RetCode::TypeError;
+        }
+
+        template<typename C, typename T, typename A>
+        RetCode GetString(std::basic_string<C, T, A>& data)
+        {
+            auto L = lua_nomad_->L();
+            //for Number can be trade as string, (lua_isstring return true), identify type by CurrentType() instead of lua_isstring
+            switch (type_)
+            {
+            case LuaValueType::String:
+            {
+                size_t len;
+                const char* temp = lua_tolstring(L, node_->stack_index, &len);
+                len = len / sizeof(typename std::basic_string<C, T, A>::value_type);
+                data.assign(reinterpret_cast<const typename std::basic_string<C, T, A>::value_type*>(temp), len);
+                return RetCode::OK;
+            }
+            //case LuaValueType::Nil://lua_isnil(L, index)
+             //   return RetCode::NotFound;
+            default:
+                return RetCode::TypeError;
+            }
+        }
+        
+        //////////////////////////////////////////////////////////////////////
+		//GetToImpl implementations
+        /**
+         * for string type
+         */
+        template <typename C, typename T, typename A>
+        RetCode GetToImpl(std::basic_string<C, T, A>& data)
+        {
+            return GetString(data);
+        }
+
+        /**
+         * for floating point type
+         */
+        template <typename T,
+            std::enable_if_t<
+                std::is_floating_point<T>::value,
+                bool
+            > = true
+        >
+        RetCode GetToImpl(T& data)
+        {
+			return GetNumber(data);
+        }
+
+        /**
+         * for integer type, and, enums without enum_map defined
+         */
+        template <typename T,
+            std::enable_if_t<
+                std::is_integral<T>::value
+                    || (std::is_enum<T>::value && !detail::has_enum_map<T>::value),
+                bool
+            > = true
+        >
+        RetCode GetToImpl(T& data)
+        {
+			return GetInteger(data);
+        }
+
+        /**
+         * for enum type with enum_map defined
+         */
+        template <typename T,
+            std::enable_if_t<
+                std::is_enum<T>::value&& detail::has_enum_map<T>::value,
+                bool
+            > = true
+        >
+        RetCode GetToImpl(T& data)
+        {
+            switch (type_)
+            {
+            case LuaValueType::Number:
+                return GetInteger(data);
+			case LuaValueType::String:
+            {
+                std::string temp;
+                auto ret = GetString(temp);
+                if (ret == RetCode::OK)
+                {
+                    if(enum_map(data, temp, EnumStrQuery::Str2Enum) != RetCode::OK)
+                        return RetCode::NotMatch;
+                    return RetCode::OK;
+                }
+                return ret;
+            }
+            default:
+				return RetCode::TypeError;
+            }
+        }
+
+        /**
+		 * for normal C-style array
+         */
+        template <typename T, size_t N>
+        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<0>)
+        {
+			if (type_ == LuaValueType::Table)
+            {
+                return FillArrayInplaceFromTable(arr, [](size_t) { return N; });
+            }
+            return RetCode::TypeError;
+        }
+
+        /**
+		 * for character C-style array
+         */
+        template <typename T, size_t N,
+			std::enable_if_t<detail::is_character<T>, bool> = true
+        >
+        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<1>)
+        {
+            auto L = lua_nomad_->L();
+            if (type_ == LuaValueType::String)
+            {
+                size_t len;
+                const char* temp = lua_tolstring(L, node_->stack_index, &len);
+                len = len > (N * sizeof(arr[0])) ? (N * sizeof(arr[0])) : len;
+                memcpy(arr, temp, len);
+                len = (len + sizeof(arr[0]) - 1) / sizeof(arr[0]);
+                if (len < N)
+                    arr[len] = 0;
+				return RetCode::OK;
+            }
+
+			return GetToCArray(arr, detail::priority_tag<0>{});
+        }
+
+        /**
+         * for array
+         */
+        template <typename T, size_t N>
+        RetCode GetToImpl(T(&arr)[N])
+        {
+			return GetToCArray(arr, detail::priority_tag<1>{});
+        }
+
+        template <typename T, size_t N>
+        RetCode GetToImpl(std::array<T, N>& arr)
+        {
+            //return GetArrayInplace(arr, [](size_t) { return N; });
+            using namespace std::placeholders;
+            return CommonGetTableFlow(arr, std::bind(&LuaCfgIo::FillArrayInplaceFromTable<std::array<T, N>>, this, _1, _2), [](size_t) { return N; });
+        }
+
+        /**
+         * for std::pair
+         */
+        template <typename first_type, typename second_type>
+        RetCode GetToImpl(std::pair<first_type, second_type>& p)
+        {
+            //GetPair(p);
+            using namespace std::placeholders;
+            return CommonGetTableFlow(p, std::bind(&LuaCfgIo::FillPairFromTable<first_type, second_type>, this, _1), nullptr);
+        }
+
+        /**
+         * for std::tuple
+         */
+        template <typename... Args>
+        RetCode GetToImpl(std::tuple<Args...>& t)
+        {
+            //GetTuple(t);
+            using namespace std::placeholders;
+            return CommonGetTableFlow(t,
+                [this](std::tuple<Args...>& t, void*) { return FillTupleFromTable(t, std::index_sequence_for<Args...>{}); },
+                nullptr
+            );
+        }
+
+        template <typename C,
+            std::enable_if_t<
+            detail::has_insert_const_iterator_hint<C>::value,
+            bool
+            > = true
+        >
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>)
+        {
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), v); });
+        }
+
+        template <typename C,
+            std::enable_if_t<
+            detail::has_insert_rvalue<C>::value,
+            bool
+            > = true
+        >
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<1>)
+        {
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(v); });
+        }
+
+        /**
+         * for containers with insert method
+         */
+        template <typename T,
+            std::enable_if_t<
+            detail::has_insert<T>::value && !detail::is_std_map_like<T>::value,
+            bool
+            > = true
+        >
+        RetCode GetToImpl(T& c)
+        {
+            return GetToContainerWithInsert(c, detail::priority_tag<1>{});
+        }
+
+        /**
+         * for containers with push method
+         */
+        template <typename T,
+            std::enable_if_t<
+            !detail::has_insert<T>::value&& detail::has_push<T>::value,
+            bool
+            > = true
+        >
+        RetCode GetToImpl(T& c)
+        {
+            return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(v); });
+        }
+
+        /**
+         * for forward_list with insert_after method
+         */
+        template <typename T,
+            std::enable_if_t<
+            !detail::has_insert<T>::value
+            && !detail::has_push<T>::value
+            && detail::has_insert_after<T>::value,
+            bool
+            > = true
+        >
+        RetCode GetToImpl(T& c)
+        {
+            auto it = c.end();
+            bool it_init = false;
+            return GetSimpleContainer(c, [&it, &it_init](T& c, typename T::value_type&& v) {
+                if (it_init == false) {
+                    it = c.before_begin();
+                    it_init = true;
+                }
+                it = c.insert_after(it, v);
+                }
+            );
+        }
+
+        /**
+         * for map-like containers
+         */
+        template <typename T,
+            std::enable_if_t<
+            detail::is_std_map_like<T>::value,
+            bool
+            > = true
+        >
+        RetCode GetToImpl(T& m)
+        {
+            return GetMapContainer(m);
+        }
+
+        template<typename T, typename DO_FUN, typename OP>
+        RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op)
+        {
+            RetCode ret;
+
+            switch (type_)
+            {
+            case LuaValueType::Table:
+                ret = fill_fun(data, op);
+                break;
+                /*
+            case LUA_TNIL:
+                ret = RetCode::NotFound;
+                break;
+                */
+            default:
+                ret = RetCode::TypeError;
+                break;
+            }
+            return ret;
+        }
+
+        template<typename ARRAY>
+        RetCode FillArrayInplaceFromTable(ARRAY& arr, std::function<size_t(size_t)> len_fix)
+        {
+            auto L = lua_nomad_->L();
+            RetCode ret = RetCode::OK;
+            size_t len = luaL_len(L, node_->stack_index);
+            size_t need_len = len_fix(len);
+            for (int i = 0; i < std::min(len, need_len); i++)
+            {
+                // the index in lua table is started from 1
+                RetCode temp_ret = At(i + 1).GetTo(arr[i]);
+                if (temp_ret != RetCode::OK)
+                {
+                    if (temp_ret != RetCode::NotFound)//not found is not an Error in non strict situation
+                        return temp_ret;
+                    ret = RetCode::NotFound;
+                }
+            }
+            if (need_len > len)
+                return RetCode::NotFound;
+            return ret;
+        }
+
+        /**
+         * pair only support table with two elements.
+         * two formats of table are supported : {<first_value>, <second_value>} {first = <first_value>, second = <second_value>}
+         */
+        template <typename first_type, typename second_type>
+        RetCode FillPairFromTable(std::pair<first_type, second_type>& p)
+        {
+            auto L = lua_nomad_->L();
+            //check {"first" = ..., "second" = ...} format first
+            LuaCfgIo child = At("first");
+            if (child.Good())
+            {
+                auto ret = child.GetTo(p.first);
+                if (ret != RetCode::OK)
+                    return ret;
+                return At("second").GetTo(p.second);
+            }
+
+			//check {..., ...} format
+            /*
+            auto ret = At(1).GetTo(p.first);
+            if (ret == RetCode::OK)
+                return At(2).GetTo(p.second);
+            return ret;
+            */
+            if (lua_checkstack(L, 2))
+            {
+                std::function<RetCode(LuaCfgIo&&)> get_fun[] = {
+                    [this, &p](LuaCfgIo&& cfgio)->RetCode { return cfgio.GetTo(p.first); },
+                    [this, &p](LuaCfgIo&& cfgio)->RetCode { return cfgio.GetTo(p.second); },
+                };
+
+                lua_pushnil(L);  // first key
+                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
+                for (int i = 0; i < 2; i++)
+                {
+                    if (lua_next(L, node_->stack_index) == 0)
+                        return RetCode::NotFound; //element not found
+                    //lua_nomad_->GetChild
+					int stack_top = lua_gettop(L);
+					auto ret = get_fun[i](CreateOrphanFromStack(stack_top));
+                    if (ret != RetCode::OK)
+                        return ret;
+					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
+                }
+                //lua_pop(L, 1);//pop the last key;
+
+                return RetCode::OK;
+            }
+            return RetCode::BadAlloc;
+        }
+
+        template <typename T, size_t N>
+        void DoFillTupleElem(T& t, RetCode& ret)
+        {
+            if (ret != RetCode::OK)
+                return;
+
+            auto L = lua_nomad_->L();
+            if (lua_next(L, node_->stack_index) != 0)
+            {
+                auto& val = std::get<N>(t);
+				int stack_top = lua_gettop(L);
+				ret = CreateOrphanFromStack(stack_top).GetTo(val);
+                if (ret != RetCode::OK)
+                    return;
+				lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
+            }
+            else
+                ret = RetCode::NotFound;
+        }
+
+        /**
+         * for the empty tuple
+         */
+        template <size_t... Idx>
+        RetCode FillTupleFromTable(std::tuple<>& t, std::index_sequence<Idx...>)
+        {
+            return RetCode::OK;
+        }
+
+        template <typename T, size_t... Idx>
+        RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>)
+        {
+            auto L = lua_nomad_->L();
+            if (lua_checkstack(L, 2))
+            {
+                T t_temp;
+				int stack_top_backup = lua_gettop(L);
+                lua_pushnil(L);  // first key
+                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
+                //auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
+                RetCode ret = RetCode::OK;
+                auto dummy = { 0, (DoFillTupleElem<T, Idx>(t_temp, ret), 0) ... };
+                key_keeper.Release();
+				lua_settop(L, stack_top_backup);//pop all the keys and values
+                if (ret != RetCode::OK)
+                    return ret;
+                t = std::move(t_temp);
+                return RetCode::OK;
+            }
+            return RetCode::BadAlloc;
+        }
+
+        template <typename T, typename OP>
+        RetCode FillSimpleContainerFromTable(T& container, OP op)
+        {
+            auto L = lua_nomad_->L();
+            if (lua_checkstack(L, 2))
+            {
+                T c_temp;
+				int stack_top_backup = lua_gettop(L);
+				auto const stack_index = node_->stack_index;
+                lua_pushnil(L);  // first key
+                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
+                while (lua_next(L, stack_index) != 0)
+                {
+                    typename T::value_type val;
+					int stack_top = lua_gettop(L);
+					auto ret = CreateOrphanFromStack(stack_top).GetTo(val);
+                    if (ret != RetCode::OK)
+                    {
+						//lua_settop(L, stack_top_backup);
+                        return ret;
+                    }
+					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
+                    op(c_temp, std::move(val));
+                }
+                container = std::move(c_temp);
+                return RetCode::OK;
+            }
+            return RetCode::BadAlloc;
+        }
+
+        /**
+         * for containers with insert/push/insert_after method
+         */
+        template <typename T, typename OP>
+        RetCode GetSimpleContainer(T& c, OP op)
+        {
+            using namespace std::placeholders;
+            return CommonGetTableFlow(c, std::bind(&LuaCfgIo::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
+        }
+
+        template <typename T>
+        RetCode FillMapFromTable(T& container, detail::priority_tag<0>)
+        {
+            auto L = lua_nomad_->L();
+            if (lua_checkstack(L, 2))
+            {
+                //try the other format : {{<key>, <value>}, {{<key>, <value>}}}
+				//int stack_top_backup = lua_gettop(L);
+				auto const stack_index = node_->stack_index;
+                lua_pushnil(L);  // first key
+                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
+                while (lua_next(L, stack_index) != 0)
+                {
+                    std::pair<typename T::key_type, typename T::mapped_type> temp_pair;
+					int stack_top = lua_gettop(L);
+					auto ret = CreateOrphanFromStack(stack_top).GetTo(temp_pair);
+                    if (ret != RetCode::OK)
+                    {
+						//lua_settop(L, stack_top_backup);
+                        return ret;
+                    }
+					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
+                    container.insert(temp_pair);
+                }
+                return RetCode::OK;
+            }
+            return RetCode::BadAlloc;
+        }
+
+        template <typename T,
+            std::enable_if_t<detail::is_str_key_pair<typename T::value_type>::value, bool> = true
+        >
+        RetCode FillMapFromTable(T& container, detail::priority_tag<1>)
+        {
+            auto lua_native_str_key_format = [this, &container]()->RetCode {
+                auto L = lua_nomad_->L();
+                if (lua_checkstack(L, 2))
+                {
+					int stack_top_backup = lua_gettop(L);
+					auto const stack_index = node_->stack_index;
+                    lua_pushnil(L);  // first key
+                    LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
+                    while (lua_next(L, stack_index) != 0)
+                    {
+                        if (lua_type(L, -2) != LUA_TSTRING)//check key type
+                        {
+							lua_settop(L, stack_top_backup);
+                            return RetCode::TypeError;
+                        }
+                        typename T::key_type key;
+                        typename T::mapped_type val;
+
+						int stack_top = lua_gettop(L);
+						auto ret = CreateOrphanFromStack(stack_top).GetTo(val);
+                        if (ret != RetCode::OK)
+                        {
+							//lua_settop(L, stack_top_backup);
+                            return ret;
+                        }
+						//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
+                        size_t len;
+                        const char* temp = lua_tolstring(L, -1, &len);
+                        len = len / sizeof(typename T::key_type::value_type);
+                        key.assign(reinterpret_cast<const typename T::key_type::value_type*>(temp), len);
+                        container.insert({ std::move(key), std::move(val) });
+                    }
+                    return RetCode::OK;
+                }
+                return RetCode::BadAlloc;
+            };
+
+            if (lua_native_str_key_format() != RetCode::OK)
+                return FillMapFromTable(container, detail::priority_tag<0>{});
+            return RetCode::OK;
+        }
+
+        template <typename T>
+        RetCode GetMapContainer(T& c)
+        {
+            using namespace std::placeholders;
+            T c_temp;
+            auto ret = CommonGetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>{}); }, nullptr);
+            if (ret == RetCode::OK)
+                c = std::move(c_temp);
+            return ret;
+        }
+
+        /**
+		 * get a string from lua number or lua string,
+         * the difference between this function and lua_tostring is that this function will not change the type in lua stack
+         */
+        std::string LuaValueToString(int stack_index);
+
+    private:
+        std::shared_ptr<detail::LuaCfgNomad> lua_nomad_;
+        detail::LuaTreeNodeHandle node_;
+        RetCode error_code_;
+		LuaValueType type_ = LuaValueType::NONE;
+		//lua_State* L = nullptr; //cache the lua_State pointer
+		//int stack_index_ = 0; //cache the stack index
+
+#ifdef GZ_CFGIO_LUACFGIO_ENABLE_TEST 
+		friend class LuaCfgIoTestHelper;
+#endif
+    };
+
+}// namespace gz_cfgio
+#endif  // CFGIO_LUA_CFG_IO_H_

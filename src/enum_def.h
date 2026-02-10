@@ -6,7 +6,7 @@
  */
 
 #pragma once
-
+#include <lua.hpp>
 namespace gz_cfgio {//namespace begin
 
 	enum class RetCode {
@@ -15,6 +15,7 @@ namespace gz_cfgio {//namespace begin
 		TypeError,
 		NotMatch,
 		BadAlloc,
+		ParamError,
 	};
 
 	inline const char* rc_to_str(RetCode rc)
@@ -25,6 +26,7 @@ namespace gz_cfgio {//namespace begin
 			/*[static_cast<int>(RetCode::TypeError)] = */ "Type Error",
 			/*[static_cast<int>(RetCode::NotMatch)] = */ "Not Match",
 			/*[static_cast<int>(RetCode::BadAlloc)] = */ "Bad Alloc",
+			/*[static_cast<int>(RetCode::ParamError)] = */ "Parameter(s) Error",
 		};
 		int i = static_cast<int>(rc);
 		if (i > 0 && i < sizeof(maps) / sizeof(maps[0]))
