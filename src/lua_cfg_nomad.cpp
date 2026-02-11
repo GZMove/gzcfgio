@@ -1,4 +1,3 @@
-
 #include "lua_cfg_nomad.h"
 
 using namespace gz_cfgio;

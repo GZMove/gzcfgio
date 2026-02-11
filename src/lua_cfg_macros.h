@@ -1,12 +1,9 @@
-#pragma once
-
-#ifndef GZ_CFGIO_SRC_CFG_LUA_MACROS_H_
-#define GZ_CFGIO_SRC_CFG_LUA_MACROS_H_
+#ifndef GZ_CFGIO_SRC_LUA_CFG_MACROS_H_
+#define GZ_CFGIO_SRC_LUA_CFG_MACROS_H_
 
 #include "common_macro.h"
-//#include "cfg_with_lua.hpp"
 #include "lua_cfg_io.h"
-#include "cfg_lua_output.hpp"
+#include "lua_serializer.hpp"
 
 namespace gz_cfgio{//namespace begin
 
@@ -111,4 +108,4 @@ namespace gz_cfgio{//namespace begin
         }  \
     }
 
-#endif //GZ_CFGIO_SRC_CFG_LUA_MACROS_H_
+#endif //GZ_CFGIO_SRC_LUA_CFG_MACROS_H_

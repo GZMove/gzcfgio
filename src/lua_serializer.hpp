@@ -1,5 +1,5 @@
-#ifndef GZ_CFGIO_SRC_CFG_LUA_OUTPUT_HPP_
-#define GZ_CFGIO_SRC_CFG_LUA_OUTPUT_HPP_
+#ifndef GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_
+#define GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_
 
 #include <ostream>
 
@@ -210,7 +210,7 @@ namespace gz_cfgio {
 	};
 
 	template <typename T>
-	inline LuaOutputHelper<std::remove_cv_t<T>> lua_output(T& content, const char* name = nullptr)
+	inline LuaOutputHelper<std::remove_cv_t<T>> serialize_to_lua(T& content, const char* name = nullptr)
 	{
 		return LuaOutputHelper<std::remove_cv_t<T>>(content, name);
 	}
@@ -372,4 +372,4 @@ namespace gz_cfgio {
 		return os;
 	}
 }
-#endif //GZ_CFGIO_SRC_CFG_LUA_OUTPUT_HPP_
+#endif //GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_

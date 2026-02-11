@@ -1,6 +1,5 @@
 #pragma once
 
-#define _HAS_ITERATOR_DEBUGGING 0
 #include <sstream>
 #include <deque>
 #include <list>
@@ -13,9 +12,7 @@
 #include <queue>
 
 #include <doctest.h>
-//#include "cfg_with_lua.hpp"
-#include "enum_def.h"
-#include "cfg_lua_output.hpp"
+#include "lua_serializer.hpp"
 #include "test_cfg_lua.h"
 
 using namespace std;
@@ -26,49 +23,49 @@ TEST_CASE("lua output test for scalar and C array")
 		bool b = true;
 		std::ostringstream os;
 		OutputIndent indent = { 2, 2 };
-		os << lua_output(b, "b").SetIndent(&indent);
+		os << serialize_to_lua(b, "b").SetIndent(&indent);
 		CHECK_EQ(os.str(), "  b = true");
 	}
 	{
 		char c = 'A';
 		std::ostringstream os;
-		os << lua_output(c);
+		os << serialize_to_lua(c);
 		CHECK_EQ(os.str(), "65");
 	}
 	{
 		int i = 123;
 		std::ostringstream os;
-		os << lua_output(i);
+		os << serialize_to_lua(i);
 		CHECK_EQ(os.str(), "123");
 	}
 	{
 		double d = 3.14159;
 		std::ostringstream os;
-		os << lua_output(d);
+		os << serialize_to_lua(d);
 		CHECK_EQ(os.str(), "3.14159");
 	}
 	{
 		std::string s = "hello lua";
 		std::ostringstream os;
-		os << lua_output(s);
+		os << serialize_to_lua(s);
 		CHECK_EQ(os.str(), "\"hello lua\"");
 	}
 	{
 		int arr[3] = { 1, 2, 3 };
 		std::ostringstream os;
-		os << lua_output(arr);
+		os << serialize_to_lua(arr);
 		CHECK_EQ(os.str(), "{1, 2, 3}");
 	}
 	{
 		char sza[] = "Hello";
 		std::ostringstream os;
-		os << lua_output(sza);
+		os << serialize_to_lua(sza);
 		CHECK_EQ(os.str(), "\"Hello\"");
 	}
 	{
 		const char* sz = "Hello";
 		std::ostringstream os;
-		os << lua_output(sz);
+		os << serialize_to_lua(sz);
 		CHECK_EQ(os.str(), "\"Hello\"");
 	}
 }
@@ -79,32 +76,32 @@ TEST_CASE("test lua output stl")
 	{
 		std::pair<int, double> p = { 42, 2.71828 };
 		std::ostringstream os;
-		os << lua_output(p);
+		os << serialize_to_lua(p);
 		CHECK_EQ(os.str(), "{42, 2.71828}");
 	}
 	{
 		std::tuple<int, double, std::string> t = { 7, 1.61803, "tuple" };
 		std::ostringstream os;
-		os << lua_output(t);
+		os << serialize_to_lua(t);
 		CHECK_EQ(os.str(), "{7, 1.61803, \"tuple\"}");
 	}
 	{
 		std::array<float, 4> arr = { 0.1f, 0.2f, 0.3f, 0.4f };
 		std::ostringstream os;
-		os << lua_output(arr);
+		os << serialize_to_lua(arr);
 		CHECK_EQ(os.str(), "{0.1, 0.2, 0.3, 0.4}");
 	}
 	{
 		std::vector<std::string> vec = { "one", "two", "three" };
 		std::ostringstream os;
-		os << lua_output(vec);
+		os << serialize_to_lua(vec);
 		CHECK_EQ(os.str(), "{\"one\", \"two\", \"three\"}");
 	}
 
 	{
 		std::deque<int> dq = { 1, 2, 3 };
 		std::ostringstream os;
-		os << lua_output(dq);
+		os << serialize_to_lua(dq);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -116,7 +113,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::list<int> li = { 4, 5, 6 };
 		std::ostringstream os;
-		os << lua_output(li);
+		os << serialize_to_lua(li);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -128,7 +125,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::forward_list<int> fl = { 7, 8, 9 };
 		std::ostringstream os;
-		os << lua_output(fl);
+		os << serialize_to_lua(fl);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -140,7 +137,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::set<int> st = { 10, 11, 12 };
 		std::ostringstream os;
-		os << lua_output(st);
+		os << serialize_to_lua(st);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -152,7 +149,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::multiset<int> mst = { 13, 13, 14 };
 		std::ostringstream os;
-		os << lua_output(mst);
+		os << serialize_to_lua(mst);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -163,7 +160,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::unordered_set<int> ust = { 15, 16, 17 };
 		std::ostringstream os;
-		os << lua_output(ust);
+		os << serialize_to_lua(ust);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -175,7 +172,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::unordered_multiset<int> umst = { 18, 18, 19 };
 		std::ostringstream os;
-		os << lua_output(umst);
+		os << serialize_to_lua(umst);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -186,7 +183,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::map<int, int> m = { {1,4},{2,5} };
 		std::ostringstream os;
-		os << lua_output(m);
+		os << serialize_to_lua(m);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -200,7 +197,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::multimap<int, int> mm = { {1,4},{2,5},{2,55} };
 		std::ostringstream os;
-		os << lua_output(mm);
+		os << serialize_to_lua(mm);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -214,7 +211,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::unordered_map<int, int> um = { {3,6},{4,7} };
 		std::ostringstream os;
-		os << lua_output(um);
+		os << serialize_to_lua(um);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -227,7 +224,7 @@ TEST_CASE("test lua output stl")
 	{
 		std::unordered_multimap<int, int> umm = { {5,8},{5,88} };
 		std::ostringstream os;
-		os << lua_output(umm);
+		os << serialize_to_lua(umm);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s.back(), '}');
@@ -241,7 +238,7 @@ TEST_CASE("test lua output stl")
 		std::stack<int> stk;
 		stk.push(1); stk.push(2); stk.push(3);
 		std::ostringstream os;
-		os << lua_output(stk);
+		os << serialize_to_lua(stk);
 		CHECK_EQ(os.str(), "{1, 2, 3}");
 	}
 
@@ -249,14 +246,14 @@ TEST_CASE("test lua output stl")
 		std::queue<int> q;
 		q.push(4); q.push(5); q.push(6);
 		std::ostringstream os;
-		os << lua_output(q);
+		os << serialize_to_lua(q);
 		CHECK_EQ(os.str(), "{4, 5, 6}");
 	}
 	{
 		std::priority_queue<int> pq;
 		pq.push(9); pq.push(7); pq.push(8);
 		std::ostringstream os;
-		os << lua_output(pq);
+		os << serialize_to_lua(pq);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
 		CHECK_EQ(s[1], '9');
@@ -272,6 +269,6 @@ TEST_CASE("test struct")
 	using namespace gz_cfgio;
 	InnerType0 t = { 1, 2.34 };
 	std::ostringstream os;
-	os << lua_output(t).OnlyChildren();
+	os << serialize_to_lua(t).OnlyChildren();
 	CHECK_EQ(os.str(), "iia = 1,\niib = 2.34,\n");
 }

@@ -1,8 +1,9 @@
 #ifndef CFGIO_LUA_CFG_IO_H_
 #define CFGIO_LUA_CFG_IO_H_
 
-#include "lua_cfg_nomad.h"
 #include <memory>
+
+#include "lua_cfg_nomad.h"
 
 namespace gz_cfgio {
     class LuaCfgIo {
@@ -14,7 +15,7 @@ namespace gz_cfgio {
 		LuaCfgIo(const LuaCfgIo& other) = delete;
         LuaCfgIo(LuaCfgIo&& other) noexcept;
         LuaCfgIo& operator=(const LuaCfgIo& other) = delete;
-        LuaCfgIo& operator=(LuaCfgIo&& other);
+        LuaCfgIo& operator=(LuaCfgIo&& other) noexcept;
 
         ~LuaCfgIo() noexcept
         {

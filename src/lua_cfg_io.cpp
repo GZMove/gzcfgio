@@ -36,7 +36,7 @@ LuaCfgIo::LuaCfgIo(LuaCfgIo&& other) noexcept
     other.error_code_ = RetCode::ParamError;
 }
 
-LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other)
+LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other) noexcept
 {
     Release();
 	lua_nomad_ = std::move(other.lua_nomad_);

@@ -1,7 +1,5 @@
-#ifndef CFGIO_LUA_CFG_PIVOT_H_
-#define CFGIO_LUA_CFG_PIVOT_H_
-
-#define _HAS_ITERATOR_DEBUGGING 0
+#ifndef CFGIO_LUA_CFG_NOMAD_H_
+#define CFGIO_LUA_CFG_NOMAD_H_
 
 #include <map>
 #include <stack>
@@ -100,4 +98,4 @@ namespace gz_cfgio {
 
 	}// namespace detail
 }// namespace gz_cfgio
-#endif  // CFGIO_LUA_CFG_PIVOT_H_
+#endif  //CFGIO_LUA_CFG_NOMAD_H_
