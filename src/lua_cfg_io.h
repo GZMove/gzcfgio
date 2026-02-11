@@ -89,7 +89,7 @@ namespace gz_cfgio {
         }
 
     private:
-        LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaTreeNodeHandle&& node);
+        LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node);
         LuaCfgIo(RetCode err_code);
 
         LuaCfgIo AtImpl(const char* name, int stack_index = 0);
@@ -685,7 +685,7 @@ namespace gz_cfgio {
 
     private:
         std::shared_ptr<detail::LuaCfgNomad> lua_nomad_;
-        detail::LuaTreeNodeHandle node_;
+        detail::LuaValueNode* node_ = nullptr;
         RetCode error_code_;
 		LuaValueType type_ = LuaValueType::NONE;
 		//lua_State* L = nullptr; //cache the lua_State pointer

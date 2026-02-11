@@ -4,6 +4,7 @@
 #define _HAS_ITERATOR_DEBUGGING 0
 
 #include <map>
+#include <stack>
 #include <string>
 #include <functional>
 #include <lua.hpp>
@@ -11,50 +12,39 @@
 #include "enum_def.h"
 #include "type_check.h"
 
-
 namespace gz_cfgio {
 	namespace detail {
 
-        struct LuaTreeNode;
-        typedef std::map<std::string, LuaTreeNode> ChildrenContainer;
-        typedef ChildrenContainer::iterator ChildrenIterator;
+        struct LuaValueNode;
+        class LuaCfgNomad;
 
-        struct LuaTreeNode {
-            ChildrenIterator parent;
+        struct LuaValueNode {
             int stack_index = 0; //index in lua stack
             int ref_count = 0; //reference count
-            ChildrenContainer children;
-            ChildrenIterator stack_prev; //previous node in stack order
-            int type;
+            std::map<std::string, LuaValueNode*> children;
+            //int type;
 
             // Constructor
-            LuaTreeNode(const ChildrenIterator& p, int t, int idx = -1)
-                : parent(p), type(t), stack_index(idx), ref_count(0), stack_prev(children.end()) {
-            }
-        };
-
-        //typedef LuaTreeNode* LuaTreeNodeHandle;
-        class LuaTreeNodeHandle {
-        public:
-			LuaTreeNodeHandle() = default;
-            LuaTreeNodeHandle(const ChildrenIterator& iter) : iter_(iter) {}
-
-            operator bool() const { return iter_ != ChildrenIterator(); }
-            LuaTreeNode* operator->() { return &(iter_->second); }
-            const LuaTreeNode* operator->() const { return &(iter_->second); }
-            explicit operator LuaTreeNode* () { return operator bool() ? &iter_->second : nullptr; }
-            explicit operator ChildrenIterator() { return iter_; }
-            bool operator==(const LuaTreeNodeHandle& other) const { return iter_ == other.iter_; }
-
-            void Reset() { iter_ = ChildrenIterator(); }
-            //void SetIter(ChildrenIterator iter) { iter_ = iter; }
-            int GetStackIndex() const
+            LuaValueNode(int idx)
+                : stack_index(idx)
             {
-                return operator bool() ? iter_->second.stack_index : 0;
-			}
+            }
 
+            ~LuaValueNode() noexcept
+            {
+				//delete self from parent's children map
+                if(parent)
+				    parent->children.erase(self_iter);
+			}
         private:
-            ChildrenIterator iter_;
+			LuaValueNode* parent = nullptr;
+			std::map<std::string, LuaValueNode*>::iterator self_iter;
+            void SetParentInfo(LuaValueNode* p, std::map<std::string, LuaValueNode*>::iterator iter)
+            {
+                parent = p;
+                self_iter = iter;
+			}
+			friend class LuaCfgNomad;
         };
 
         class LuaCfgNomad {
@@ -76,26 +66,35 @@ namespace gz_cfgio {
 
             virtual ~LuaCfgNomad() noexcept;
 
-            void AddRef(LuaTreeNodeHandle& node) noexcept;
+            void AddRef(LuaValueNode* node) noexcept;
 
             /**
-             * @brief Release a LuaTreeNode reference
+             * @brief Release a LuaValueNode reference
              */
-            void Release(LuaTreeNodeHandle& node) noexcept;
+            void Release(LuaValueNode*& node) noexcept;
 			lua_State* const L() noexcept { return L_; }
+			LuaValueNode* Root() noexcept { return &global_parent_; }
 
-            RetCode GetChild(LuaTreeNodeHandle parent, const char* name, LuaTreeNodeHandle& child, int stack_index = 0);
-            RetCode CreateAnOrphan(LuaTreeNodeHandle& ret_node, int stack_index);
+            /**
+			 * @brief Get a child node by name (or existed stack_index) from a parent node
+			 * @param parent the parent node
+			 * @param name the key (integer key will be convert to string) of the child node
+			 * @param [out] child the child node pointer, which will be set to nullptr if any error happens
+			 * @param stack_index the stack index in lua stack, if it's greater than 0, the function will use the specified stack node as the child's value,
+			 *                    try to get the node from the stack index instead of from the parent node, otherwise, this parameter will be ignored.
+			 *                    ensure the value in stack_index is newly pushed to lua stack and is not released yet.
+             */
+            RetCode GetChild(LuaValueNode* parent, const char* name, LuaValueNode*& child, int stack_index = 0);
+            RetCode CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack_index);
 
-            LuaTreeNodeHandle NewKey(const char* name);
+            RetCode NewKey(const char* name, LuaValueNode*& n);
 
         private:
             LuaCfgNomad(lua_State* L) noexcept;
-            void InsertStackOrder(LuaTreeNodeHandle& n);
 
         private:
-            ChildrenContainer global_;
-            LuaTreeNodeHandle stack_top_;
+            LuaValueNode global_parent_;
+            std::stack<LuaValueNode> lua_sync_stack_;
             lua_State* const L_ = nullptr;
         };
 

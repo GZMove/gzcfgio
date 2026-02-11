@@ -9,24 +9,24 @@ using namespace gz_cfgio::detail;
 LuaCfgIo LuaCfgIo::New(std::string* error_info)
 {
     shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::Create(error_info));
-    return LuaCfgIo(p, LuaTreeNodeHandle(ChildrenIterator()));
+    return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 
 LuaCfgIo LuaCfgIo::LoadFile(const std::string& file_path, std::string* error_info)
 {
     shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadFile(file_path, error_info));
-    return LuaCfgIo(p, LuaTreeNodeHandle(ChildrenIterator()));
+    return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 
 LuaCfgIo LuaCfgIo::LoadBuffer(const char* buf, size_t len, std::string* error_info)
 {
     shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadBuffer(buf, len, error_info));
-    return LuaCfgIo(p, LuaTreeNodeHandle(ChildrenIterator()));
+    return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 
 LuaCfgIo::LuaCfgIo(LuaCfgIo&& other) noexcept
     : lua_nomad_(std::move(other.lua_nomad_))
-    , node_(std::move(other.node_))
+    , node_(other.node_)
     , error_code_(other.error_code_)
 	, type_(other.type_)
 	//, L(other.L)
@@ -40,7 +40,7 @@ LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other)
 {
     Release();
 	lua_nomad_ = std::move(other.lua_nomad_);
-	node_ = std::move(other.node_);
+	node_ = other.node_;
 	error_code_ = other.error_code_;
 	type_ = other.type_;
 	//L = other.L;
@@ -50,7 +50,7 @@ LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other)
     return *this;
 }
 
-LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaTreeNodeHandle&& node)
+LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node)
     : lua_nomad_(p)
     , node_(node)
     , error_code_(RetCode::ParamError)
@@ -61,7 +61,13 @@ LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaTreeNodeHa
     {
         p->AddRef(node_);
         error_code_ = RetCode::OK;
-	    type_ = node ? static_cast<LuaValueType>(node->type) : LuaValueType::ROOT;
+        if (node_)
+        {
+			if (node_->stack_index == 0)
+                type_ = LuaValueType::ROOT;
+            else
+                type_ = static_cast<LuaValueType>(lua_type(lua_nomad_->L(), node_->stack_index));
+        }
     }
 }
 
@@ -83,11 +89,11 @@ void LuaCfgIo::Release() noexcept
 
 LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index)
 {
-    LuaTreeNodeHandle n;
+    LuaValueNode* n;
     auto ret = lua_nomad_->GetChild(node_, name, n, stack_index);
     if (ret != RetCode::OK)
         return LuaCfgIo(ret);
-    return LuaCfgIo(lua_nomad_, std::move(n));
+    return LuaCfgIo(lua_nomad_, n);
 }
 
 LuaCfgIo LuaCfgIo::At(const char* name)
@@ -103,14 +109,14 @@ LuaCfgIo LuaCfgIo::At(int index)
 LuaCfgIo LuaCfgIo::operator[](const char* name)
 {
     assert(lua_nomad_);
-    LuaTreeNodeHandle n;
+    LuaValueNode* n;
     auto ret = lua_nomad_->GetChild(node_, name, n);
     switch (ret)
     {
     case RetCode::NotFound:
-        n = lua_nomad_->NewKey(name);
+        ret = lua_nomad_->NewKey(name, n);
     case RetCode::OK:
-        return LuaCfgIo(lua_nomad_, std::move(n));
+        return LuaCfgIo(lua_nomad_, n);
     default:
         return LuaCfgIo(ret);
     }
@@ -119,11 +125,11 @@ LuaCfgIo LuaCfgIo::operator[](const char* name)
 LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index)
 {
     assert(lua_nomad_);
-    LuaTreeNodeHandle n;
-    auto ret = lua_nomad_->CreateAnOrphan(n, stack_index);
+    LuaValueNode* n;
+    auto ret = lua_nomad_->CreateOrphanFromLuaStack(n, stack_index);
     if (ret != RetCode::OK)
         return LuaCfgIo(ret);
-    return LuaCfgIo(lua_nomad_, std::move(n));
+    return LuaCfgIo(lua_nomad_, n);
 }
 
 std::string LuaCfgIo::LuaValueToString(int stack_index)

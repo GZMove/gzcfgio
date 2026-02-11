@@ -40,6 +40,7 @@ namespace gz_cfgio {//namespace begin
 	};
 
 	enum class LuaValueType{
+		NONE = LUA_TNONE,
 		Nil = LUA_TNIL,
 		Boolean = LUA_TBOOLEAN,
 		Lightuserdata = LUA_TLIGHTUSERDATA,
@@ -49,7 +50,6 @@ namespace gz_cfgio {//namespace begin
 		Function = LUA_TFUNCTION,
 		Userdata = LUA_TUSERDATA,
 		Thread = LUA_TTHREAD,
-		ROOT,
-		NONE = -1,
+		ROOT = -2,
 	};
 }

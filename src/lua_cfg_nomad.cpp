@@ -86,6 +86,7 @@ LuaCfgNomad* LuaCfgNomad::LoadBuffer(const char* buf, size_t len, std::string* e
 
 LuaCfgNomad::LuaCfgNomad(lua_State* L) noexcept
     : L_(L)
+    , global_parent_(0)
 {
 }
 
@@ -96,7 +97,7 @@ LuaCfgNomad::~LuaCfgNomad()
     }
 }
 
-void LuaCfgNomad::AddRef(LuaTreeNodeHandle& node) noexcept
+void LuaCfgNomad::AddRef(LuaValueNode* node) noexcept
 {
     if (node)
     {
@@ -104,53 +105,34 @@ void LuaCfgNomad::AddRef(LuaTreeNodeHandle& node) noexcept
     }
 }
 
-void LuaCfgNomad::Release(LuaTreeNodeHandle& node) noexcept
+void LuaCfgNomad::Release(LuaValueNode*& node) noexcept
 {
-    //not root && reference count decrease to zero && is top of stack
-    if (node && --node->ref_count <= 0 && (LuaTreeNode*)stack_top_ == (LuaTreeNode*)node)
+    node && --node->ref_count;
+	node = nullptr;
+    while (lua_sync_stack_.size() && lua_sync_stack_.top().ref_count <= 0)
     {
-        do
-        {
-            if( lua_gettop(L_) > stack_top_->stack_index)
-				lua_settop(L_, stack_top_->stack_index);
-            //lua_remove(L_, stack_top_->stack_index);
-			lua_pop(L_, 1);
-            auto temp = stack_top_;
-            stack_top_ = stack_top_->stack_prev;
-            do {
-                if (!temp->children.empty())
-                    break;
-                auto parent = temp->parent;
-                if(LuaTreeNodeHandle(parent))
-				    parent->second.children.erase((ChildrenIterator)temp);
-                else
-				    global_.erase((ChildrenIterator)temp);
-                temp = parent;
-            } while (temp && temp->ref_count <= 0 && temp != stack_top_);
-        } while (stack_top_ && stack_top_->ref_count <= 0);
+        const int stack_index = lua_sync_stack_.top().stack_index;
+        lua_settop(L_, lua_sync_stack_.top().stack_index - 1);
+        lua_sync_stack_.pop();
     }
-    node.Reset();
-
-    if(lua_gettop(L_) - stack_top_.GetStackIndex())
-		lua_settop(L_, stack_top_.GetStackIndex());
 }
 
-RetCode LuaCfgNomad::GetChild(LuaTreeNodeHandle parent, const char* name, LuaTreeNodeHandle& child, int stack_index)
+RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const char* name, LuaValueNode* &child, int stack_index)
 {
-    auto children_set = parent ? &parent->children : &global_;
-    auto child_iter = children_set->find(name);
-    if (child_iter != children_set->end())
+    auto child_iter = parent->children.find(name);
+    if (child_iter != parent->children.end())
     {
-        child = child_iter;
+        child = child_iter->second;
         return RetCode::OK;
     }
     
-    int type = LUA_TNIL;
+    bool new_lua_stack = stack_index <= 0;
 	if (stack_index <= 0) //if stack index is not provided, try to get it from lua stack
     {
         if (lua_checkstack(L_, 1))
         {
-            if (!parent)
+            int type = LUA_TNIL;
+            if (parent == &global_parent_)
             {
                 type = lua_getglobal(L_, name);
             }
@@ -172,60 +154,54 @@ RetCode LuaCfgNomad::GetChild(LuaTreeNodeHandle parent, const char* name, LuaTre
         else
 			return RetCode::BadAlloc;
     }
+	else if (stack_index < lua_sync_stack_.top().stack_index) //if stack index is provided, check if it's valid
+		return RetCode::ParamError;
+    /*
     else
-    {
 		type = lua_type(L_, stack_index);
-    }
+    */
 
-    auto ret_pair = children_set->emplace(std::piecewise_construct, std::forward_as_tuple(name),
-        std::forward_as_tuple((ChildrenIterator)parent, type, stack_index));
+	lua_sync_stack_.emplace(stack_index);
+	auto ret_pair = parent->children.insert({ name, &lua_sync_stack_.top()});
     if (!ret_pair.second)
+    {
+        if(new_lua_stack)
+			lua_pop(L_, 1);
+		lua_sync_stack_.pop();
         return RetCode::ParamError;
-    child = ret_pair.first;
-    InsertStackOrder(child);
+    }
+    child = &lua_sync_stack_.top();
+	child->SetParentInfo(parent, ret_pair.first);
 
     return RetCode::OK;
 }
 
-RetCode LuaCfgNomad::CreateAnOrphan(LuaTreeNodeHandle& ret_node, int stack_index)
+RetCode LuaCfgNomad::CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack_index)
 {
-    int type = lua_type(L_, stack_index);
+    //stack_index must be greater than the top of the stack
+	if (stack_index < lua_sync_stack_.top().stack_index)
+        return RetCode::ParamError;
 
-    auto size = global_.size();
+	lua_sync_stack_.emplace(stack_index);
+
+    auto size = global_parent_.children.size();
     std::string name = std::to_string(size);
-    while (global_.find(name) != global_.end())
+    while (global_parent_.children.find(name) != global_parent_.children.end())
         name = std::to_string(++size);
 
-    auto ret_pair = global_.emplace(std::piecewise_construct, std::forward_as_tuple(name.c_str()),
-        std::forward_as_tuple(ChildrenIterator(), type, stack_index));
+	auto ret_pair = global_parent_.children.insert({ name, &lua_sync_stack_.top() });
     if (!ret_pair.second)
+    {
+		lua_sync_stack_.pop();
         return RetCode::ParamError;
-    ret_node = ret_pair.first;
-
-    InsertStackOrder(ret_node);
+    }
+    ret_node = &lua_sync_stack_.top();
+	ret_node->SetParentInfo(&global_parent_, ret_pair.first);
 
     return RetCode::OK;
 }
 
-void LuaCfgNomad::InsertStackOrder(LuaTreeNodeHandle& n)
-{
-    int stack_index = n->stack_index;
-    if (!stack_top_ || stack_index > stack_top_->stack_index)
-    {
-        n->stack_prev = (ChildrenIterator)stack_top_;
-        stack_top_ = n;
-    }
-    else
-    {
-        auto temp = stack_top_;
-        while (LuaTreeNodeHandle(temp->stack_prev) && stack_index < temp->stack_prev->second.stack_index)
-            temp = temp->stack_prev;
-        n->stack_prev = temp->stack_prev;
-        temp->stack_prev = (ChildrenIterator)n;
-    }
-}
-
-LuaTreeNodeHandle LuaCfgNomad::NewKey(const char* name)
+RetCode LuaCfgNomad::NewKey(const char* name, LuaValueNode* &n)
 {
     throw "Not implemented yet";
 }
