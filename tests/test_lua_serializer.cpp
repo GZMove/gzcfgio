@@ -272,3 +272,15 @@ TEST_CASE("test struct")
 	os << serialize_to_lua(t).OnlyChildren();
 	CHECK_EQ(os.str(), "iia = 1,\niib = 2.34,\n");
 }
+
+TEST_CASE("test unique_ptr")
+{
+	using namespace test_luacfgio;
+	using namespace gz_cfgio;
+	std::unique_ptr<InnerType0> t_ptr = std::make_unique<InnerType0>();
+	t_ptr->iia = 1;
+	t_ptr->iib = 2.34;
+	std::ostringstream os;
+	os << serialize_to_lua(t_ptr).OnlyChildren();
+	CHECK_EQ(os.str(), "iia = 1,\niib = 2.34,\n");
+}

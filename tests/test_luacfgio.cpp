@@ -700,6 +700,17 @@ namespace test_luacfgio {
             CHECK_EQ(alltest.umm_s.find("a")->second, 4);
             CHECK_EQ(alltest.umm_s.find("b")->second, 5);
             CHECK_EQ(alltest.umm_s.find("c")->second, 6);
+
+            //std::uniqe_ptr
+            {
+                std::unique_ptr<InnerType> uptr;
+                CHECK_EQ(cfg.At("f").GetTo(uptr), RetCode::OK);
+				auto& f = *uptr;
+                CHECK_EQ(f.ia, 2);
+                CHECK(f.ib == doctest::Approx(2.34567));
+                CHECK_EQ(f.ic.iia, 3);
+                CHECK(f.ic.iib == doctest::Approx(3.45678));
+            }
         }
     }
 
@@ -983,7 +994,7 @@ namespace test_luacfgio {
 
     GZCFGIOLUA_DEFINE_BRIDGE(NonDefaultConT, a_)
 
-        TEST_CASE("operator T test")
+    TEST_CASE("operator T test")
     {
         auto cfg = LuaCfgIo::LoadBuffer("a_ = 42", strlen("a_ = 42"));
         NonDefaultConT t = cfg;

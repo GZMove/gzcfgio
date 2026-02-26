@@ -216,6 +216,12 @@ namespace gz_cfgio {
 	}
 
 	template <typename T>
+	inline LuaOutputHelper<std::remove_cv_t<T>> serialize_to_lua(std::unique_ptr<T>& content, const char* name = nullptr)
+	{
+		return LuaOutputHelper<std::remove_cv_t<T>>(*content, name);
+	}
+
+	template <typename T>
 	inline auto lua_output_as_child(T& content, const char* name = nullptr)
 	{
 		return LuaOutputHelper<std::remove_cv_t<T>, LuaOutputOperNotRoot<std::remove_cv_t<T>>>(content, name);

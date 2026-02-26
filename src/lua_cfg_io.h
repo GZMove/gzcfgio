@@ -678,6 +678,13 @@ namespace gz_cfgio {
             return ret;
         }
 
+        template <typename T>
+        RetCode GetToImpl(std::unique_ptr<T>& data)
+        {
+			data = std::make_unique<T>();
+			return GetTo(*data);
+		}
+
         /**
 		 * get a string from lua number or lua string,
          * the difference between this function and lua_tostring is that this function will not change the type in lua stack
