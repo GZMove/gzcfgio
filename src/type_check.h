@@ -8,6 +8,7 @@
 #pragma once
 
 #include <type_traits>
+#include <memory>
 #include <string>
 #include <map>
 #include <unordered_map>
@@ -194,6 +195,12 @@ namespace gz_cfgio {//namespace begin
 			>
         > : std::true_type {};
 
+        template<typename T>
+        struct is_unique_ptr : std::false_type {};
+    
+        template<typename T, typename Deleter>
+        struct is_unique_ptr<std::unique_ptr<T, Deleter>> : std::true_type {};
+        
 		template<unsigned N> struct priority_tag : priority_tag < N - 1 > {};
 		template<> struct priority_tag<0> {};
     }

@@ -1,5 +1,4 @@
-#ifndef GZ_CFGIO_SRC_LUA_CFG_MACROS_H_
-#define GZ_CFGIO_SRC_LUA_CFG_MACROS_H_
+#pragma once
 
 #include "common_macro.h"
 #include "lua_cfg_io.h"
@@ -12,9 +11,6 @@ namespace gz_cfgio{//namespace begin
 
     template <>
     struct isLuaCfgIo<LuaCfgIo> : std::true_type{};
-
-    //using LuaCfg = LuaCfgBase<>;
-
 }//namespace gz_cfgio end
 
 #define GZCFGIOLUA_FromLuaFunc(m) \
@@ -107,5 +103,3 @@ namespace gz_cfgio{//namespace begin
             else return gz_cfgio::RetCode::NotFound;    \
         }  \
     }
-
-#endif //GZ_CFGIO_SRC_LUA_CFG_MACROS_H_

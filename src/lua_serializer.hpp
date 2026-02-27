@@ -1,5 +1,4 @@
-#ifndef GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_
-#define GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_
+#pragma once
 
 #include <ostream>
 
@@ -82,7 +81,7 @@ namespace gz_cfgio {
 	template <typename T, typename = void>
 	class LuaOutputOper : public LuaOutputOperBase<T>{
 	public:
-		using LuaOutputOperBase::LuaOutputOperBase;
+		using LuaOutputOperBase<T>::LuaOutputOperBase;
 
 		void OnlyChildren()
 		{
@@ -98,8 +97,8 @@ namespace gz_cfgio {
 		{
 			if (!IsOnlyChildren())
 			{
-				Indent(os);
-				OutputName(os);
+				this->Indent(os);
+				this->OutputName(os);
 			}
 		}
 
@@ -115,7 +114,7 @@ namespace gz_cfgio {
 	template <typename T>
 	class LuaOutputOperNotRoot : public LuaOutputOperBase<T> {
 	public:
-		using LuaOutputOperBase::LuaOutputOperBase;
+		using LuaOutputOperBase<T>::LuaOutputOperBase;
 
 		void OnlyChildren() = delete;
 
@@ -126,8 +125,8 @@ namespace gz_cfgio {
 		template <typename OStream>
 		inline void BeforeContent(OStream& os) const
 		{
-			Indent(os);
-			OutputName(os);
+			this->Indent(os);
+			this->OutputName(os);
 		}
 
 		template <typename OStream>
@@ -149,7 +148,7 @@ namespace gz_cfgio {
 		>
 	> : public LuaOutputOperNotRoot<T> {
 	public:
-		using LuaOutputOperNotRoot::LuaOutputOperNotRoot;
+		using LuaOutputOperNotRoot<T>::LuaOutputOperNotRoot;
 	};
 
 	template <typename T, typename Oper = LuaOutputOper<T>>
@@ -209,16 +208,21 @@ namespace gz_cfgio {
 		Oper oper_;
 	};
 
+	// common type
 	template <typename T>
-	inline LuaOutputHelper<std::remove_cv_t<T>> serialize_to_lua(T& content, const char* name = nullptr)
+	auto serialize_to_lua(T& content, const char* name = nullptr) 
+    	-> std::enable_if_t<!detail::is_unique_ptr<std::remove_cv_t<T>>::value, 
+                        LuaOutputHelper<std::remove_cv_t<T>>>
 	{
-		return LuaOutputHelper<std::remove_cv_t<T>>(content, name);
+    	return LuaOutputHelper<std::remove_cv_t<T>>(content, name);
 	}
 
-	template <typename T>
-	inline LuaOutputHelper<std::remove_cv_t<T>> serialize_to_lua(std::unique_ptr<T>& content, const char* name = nullptr)
+	// unique_ptr
+	template <typename T, typename Deleter>
+	auto serialize_to_lua(std::unique_ptr<T, Deleter>& content, const char* name = nullptr) 
+    	-> LuaOutputHelper<std::remove_cv_t<T>>
 	{
-		return LuaOutputHelper<std::remove_cv_t<T>>(*content, name);
+    	return LuaOutputHelper<std::remove_cv_t<T>>(*content, name);
 	}
 
 	template <typename T>
@@ -378,4 +382,3 @@ namespace gz_cfgio {
 		return os;
 	}
 }
-#endif //GZ_CFGIO_SRC_LUA_SERIALIZER_HPP_

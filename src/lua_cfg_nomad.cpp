@@ -111,7 +111,7 @@ void LuaCfgNomad::Release(LuaValueNode*& node) noexcept
     while (lua_sync_stack_.size() && lua_sync_stack_.top().ref_count <= 0)
     {
         const int stack_index = lua_sync_stack_.top().stack_index;
-        lua_settop(L_, lua_sync_stack_.top().stack_index - 1);
+        lua_settop(L_, stack_index - 1);
         lua_sync_stack_.pop();
     }
 }
@@ -185,8 +185,9 @@ RetCode LuaCfgNomad::CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack
 
     auto size = global_parent_.children.size();
     std::string name = std::to_string(size);
-    while (global_parent_.children.find(name) != global_parent_.children.end())
+    while (global_parent_.children.find(name) != global_parent_.children.end()){
         name = std::to_string(++size);
+    }
 
 	auto ret_pair = global_parent_.children.insert({ name, &lua_sync_stack_.top() });
     if (!ret_pair.second)

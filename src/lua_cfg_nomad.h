@@ -1,5 +1,4 @@
-#ifndef CFGIO_LUA_CFG_NOMAD_H_
-#define CFGIO_LUA_CFG_NOMAD_H_
+#pragma once
 
 #include <map>
 #include <stack>
@@ -91,11 +90,10 @@ namespace gz_cfgio {
             LuaCfgNomad(lua_State* L) noexcept;
 
         private:
+            lua_State* const L_ = nullptr;
             LuaValueNode global_parent_;
             std::stack<LuaValueNode> lua_sync_stack_;
-            lua_State* const L_ = nullptr;
         };
 
 	}// namespace detail
 }// namespace gz_cfgio
-#endif  //CFGIO_LUA_CFG_NOMAD_H_

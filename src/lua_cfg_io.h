@@ -1,7 +1,7 @@
-#ifndef CFGIO_LUA_CFG_IO_H_
-#define CFGIO_LUA_CFG_IO_H_
+#pragma once
 
 #include <memory>
+#include <cstring>
 
 #include "lua_cfg_nomad.h"
 
@@ -321,7 +321,7 @@ namespace gz_cfgio {
         >
         RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>)
         {
-            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), v); });
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), std::forward<typename C::value_type>(v)); });
         }
 
         template <typename C,
@@ -332,7 +332,7 @@ namespace gz_cfgio {
         >
         RetCode GetToContainerWithInsert(C& c, detail::priority_tag<1>)
         {
-            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(v); });
+            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(std::forward<typename C::value_type>(v)); });
         }
 
         /**
@@ -360,7 +360,7 @@ namespace gz_cfgio {
         >
         RetCode GetToImpl(T& c)
         {
-            return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(v); });
+            return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(std::forward<typename T::value_type>(v)); });
         }
 
         /**
@@ -383,7 +383,7 @@ namespace gz_cfgio {
                     it = c.before_begin();
                     it_init = true;
                 }
-                it = c.insert_after(it, v);
+                it = c.insert_after(it, std::forward<typename T::value_type>(v));
                 }
             );
         }
@@ -558,7 +558,6 @@ namespace gz_cfgio {
             if (lua_checkstack(L, 2))
             {
                 T c_temp;
-				int stack_top_backup = lua_gettop(L);
 				auto const stack_index = node_->stack_index;
                 lua_pushnil(L);  // first key
                 LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
@@ -613,7 +612,7 @@ namespace gz_cfgio {
                         return ret;
                     }
 					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-                    container.insert(temp_pair);
+                    container.insert(std::move(temp_pair));
                 }
                 return RetCode::OK;
             }
@@ -700,9 +699,8 @@ namespace gz_cfgio {
 		//int stack_index_ = 0; //cache the stack index
 
 #ifdef GZ_CFGIO_LUACFGIO_ENABLE_TEST 
-		friend class LuaCfgIoTestHelper;
+		friend class ::LuaCfgIoTestHelper;
 #endif
     };
 
 }// namespace gz_cfgio
-#endif  // CFGIO_LUA_CFG_IO_H_

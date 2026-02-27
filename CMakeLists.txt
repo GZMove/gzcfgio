@@ -1,22 +1,30 @@
-cmake_minimum_required(VERSION 3.27)
+cmake_minimum_required(VERSION 3.10)
 
-project(GZCfgIO)
+project(GZLuaCfgIO LANGUAGES CXX)
 
-# find dependent libs
-include(FindPkgConfig)
+if(NOT DEFINED LUA_INCLUDE_DIR)
+    set(LUA_INCLUDE_DIR "" CACHE PATH "lua include dir")
+    set(LUA_LIBRARY_DIR "" CACHE PATH "lua library dir")
+    set(LUA_LIBRARY "" CACHE STRING "lua library which would be linked")
+endif()
 
-set(LUA_INCLUDE_DIR "" CACHE PATH "lua include dir")
-set(LUA_LIBRARY_DIR "" CACHE PATH "lua library dir")
-set(LUA_LIBRARY "" CACHE STRING "lua library which would be linked")
-
-# get lua config
-if(PKG_CONFIG_FOUND)
-    pkg_search_module(PKG_LUA lua)
-    if(PKG_LUA_FOUND)
-        set(LUA_INCLUDE_DIR ${PKG_LUA_INCLUDE_DIRS} CACHE PATH "lua include dir" FORCE)
-        set(LUA_LIBRARY_DIR ${PKG_LUA_LIBRARY_DIRS} CACHE PATH "lua library dir" FORCE)
-        set(LUA_LIBRARY ${PKG_LUA_LIBRARIES} CACHE STRING "lua library which would be linked" FORCE)
+if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
+    message(STATUS "Lua include directory not found, try pkg search")
+    # find dependent libs
+    include(FindPkgConfig)
+    # get lua config
+    if(PKG_CONFIG_FOUND)
+        pkg_search_module(PKG_LUA lua)
+        if(PKG_LUA_FOUND)
+            set(LUA_INCLUDE_DIR ${PKG_LUA_INCLUDE_DIRS} CACHE PATH "lua include dir" FORCE)
+            set(LUA_LIBRARY_DIR ${PKG_LUA_LIBRARY_DIRS} CACHE PATH "lua library dir" FORCE)
+            set(LUA_LIBRARY ${PKG_LUA_LIBRARIES} CACHE STRING "lua library which would be linked" FORCE)
+        endif()
     endif()
+endif()
+
+if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
+    message(SENDERROR "Lua include directory not found : ${LUA_INCLUDE_DIR}")
 endif()
 
 add_library(lua_depend_in INTERFACE)
@@ -34,11 +42,34 @@ else()
     set(MAIN_PROJECT OFF)
 endif()
 
-add_library(luacfgio
-    "src/lua_cfg_nomad.cpp"
-    "src/lua_cfg_io.cpp")
+# lib name
+set(LIB_NAME gzcfgio)
 
-target_link_libraries(luacfgio PUBLIC lua_depend_in)
+# source files
+set(SOURCES
+    "src/lua_cfg_nomad.cpp"
+    "src/lua_cfg_io.cpp"
+)
+
+#headers
+set(HEADERS
+    "src/common_macro.h"
+    "src/enum_def.h"
+    "src/type_check.h"
+    "src/lua_serializer.hpp"
+    "src/lua_cfg_nomad.h"
+    "src/lua_cfg_io.h"
+)
+
+# create shared library
+add_library(${LIB_NAME} SHARED ${SOURCES} ${HEADERS})
+
+#target_link_libraries(${LIB_NAME} PUBLIC lua_depend_in)
+target_include_directories(${LIB_NAME} PUBLIC ${LUA_INCLUDE_DIR})
+
+# installation rules
+install(TARGETS ${LIB_NAME} LIBRARY DESTINATION lib)
+install(FILES ${HEADERS} DESTINATION include/luacfgio)
 
 #build test when this is the main project
 if(MAIN_PROJECT)

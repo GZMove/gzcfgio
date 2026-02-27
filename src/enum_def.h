@@ -29,7 +29,7 @@ namespace gz_cfgio {//namespace begin
 			/*[static_cast<int>(RetCode::ParamError)] = */ "Parameter(s) Error",
 		};
 		int i = static_cast<int>(rc);
-		if (i > 0 && i < sizeof(maps) / sizeof(maps[0]))
+		if (i > 0 && i < int(sizeof(maps) / sizeof(maps[0])))
 			return maps[static_cast<int>(rc)];
 		return "Invalid Return Code";
 	}
