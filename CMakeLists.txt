@@ -24,7 +24,7 @@ if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
 endif()
 
 if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
-    message(SENDERROR "Lua include directory not found : ${LUA_INCLUDE_DIR}")
+    message(FATAL_ERROR "Lua include directory not found : ${LUA_INCLUDE_DIR}")
 endif()
 
 add_library(lua_depend_in INTERFACE)
