@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(GZLuaCfgIO LANGUAGES CXX)
+project(GZCfgIO LANGUAGES CXX)
 
 if(NOT DEFINED LUA_INCLUDE_DIR)
     set(LUA_INCLUDE_DIR "" CACHE PATH "lua include dir")
@@ -43,7 +43,7 @@ else()
 endif()
 
 # lib name
-set(LIB_NAME gzcfgio)
+set(GZCFGIO_LIB_NAME gzcfgio)
 
 # source files
 set(SOURCES
@@ -62,13 +62,13 @@ set(HEADERS
 )
 
 # create shared library
-add_library(${LIB_NAME} SHARED ${SOURCES} ${HEADERS})
+add_library(${GZCFGIO_LIB_NAME} SHARED ${SOURCES} ${HEADERS})
 
-#target_link_libraries(${LIB_NAME} PUBLIC lua_depend_in)
-target_include_directories(${LIB_NAME} PUBLIC ${LUA_INCLUDE_DIR})
+#target_link_libraries(${GZCFGIO_LIB_NAME} PUBLIC lua_depend_in)
+target_include_directories(${GZCFGIO_LIB_NAME} PUBLIC ${LUA_INCLUDE_DIR})
 
 # installation rules
-install(TARGETS ${LIB_NAME} LIBRARY DESTINATION lib)
+install(TARGETS ${GZCFGIO_LIB_NAME} LIBRARY DESTINATION lib)
 install(FILES ${HEADERS} DESTINATION include/luacfgio)
 
 #build test when this is the main project
