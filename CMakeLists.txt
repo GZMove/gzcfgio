@@ -1,11 +1,12 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(GZCfgIO LANGUAGES CXX)
+project(gzcfgio LANGUAGES CXX)
 
 if(NOT DEFINED LUA_INCLUDE_DIR)
+    # Create empty cache variables to facilitate user's setting after the package search failure
     set(LUA_INCLUDE_DIR "" CACHE PATH "lua include dir")
     set(LUA_LIBRARY_DIR "" CACHE PATH "lua library dir")
-    set(LUA_LIBRARY "" CACHE STRING "lua library which would be linked")
+    set(LUA_LIBRARY "" CACHE STRING "lua library which should be linked")
 endif()
 
 if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
@@ -24,8 +25,11 @@ if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
 endif()
 
 if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
-    message(FATAL_ERROR "Lua include directory not found : ${LUA_INCLUDE_DIR}")
+    message(FATAL_ERROR "Lua include directory not found : \"${LUA_INCLUDE_DIR}\" \nPlease set LUA_INCLUDE_DIR, LUA_LIBRARY_DIR and LUA_LIBRARY correctly!")
 endif()
+
+option(BUILD_SHARED_LIBS "Build shared libraries" ON)
+option(BUILD_STATIC_LIBS "Build static libraries" OFF)
 
 add_library(lua_depend_in INTERFACE)
 target_include_directories(lua_depend_in INTERFACE ${LUA_INCLUDE_DIR})
@@ -61,15 +65,30 @@ set(HEADERS
     "src/lua_cfg_io.h"
 )
 
-# create shared library
-add_library(${GZCFGIO_LIB_NAME} SHARED ${SOURCES} ${HEADERS})
+add_library(gzcfgio_obj OBJECT ${SOURCES})
+target_include_directories(gzcfgio_obj PUBLIC ${LUA_INCLUDE_DIR})
+if(MSVC)
+    target_compile_definitions(gzcfgio_obj PRIVATE GZ_LIBRARY_EXPORTS)
+endif()
 
-#target_link_libraries(${GZCFGIO_LIB_NAME} PUBLIC lua_depend_in)
-target_include_directories(${GZCFGIO_LIB_NAME} PUBLIC ${LUA_INCLUDE_DIR})
+if(BUILD_SHARED_LIBS)
+    # create shared library
+    add_library(${GZCFGIO_LIB_NAME}_shared SHARED $<TARGET_OBJECTS:gzcfgio_obj>)
+    set_target_properties(${GZCFGIO_LIB_NAME}_shared PROPERTIES OUTPUT_NAME ${GZCFGIO_LIB_NAME})
+    target_link_libraries(${GZCFGIO_LIB_NAME}_shared PUBLIC lua_depend_in)
+    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    install(TARGETS ${GZCFGIO_LIB_NAME}_shared LIBRARY DESTINATION "lib")
+elseif(BUILD_STATIC_LIBS)
+    # create shared library
+    add_library(${GZCFGIO_LIB_NAME}_static STATIC $<TARGET_OBJECTS:gzcfgio_obj>)
+    set_target_properties(${GZCFGIO_LIB_NAME}_static PROPERTIES OUTPUT_NAME ${GZCFGIO_LIB_NAME})
+    target_link_libraries(${GZCFGIO_LIB_NAME}_static PUBLIC lua_depend_in)
+
+    install(TARGETS ${GZCFGIO_LIB_NAME}_static LIBRARY DESTINATION "lib")
+endif()
 
 # installation rules
-install(TARGETS ${GZCFGIO_LIB_NAME} LIBRARY DESTINATION lib)
-install(FILES ${HEADERS} DESTINATION include/luacfgio)
+install(FILES ${HEADERS} DESTINATION include/gzcfgio)
 
 #build test when this is the main project
 if(MAIN_PROJECT)
