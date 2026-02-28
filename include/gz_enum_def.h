@@ -1,10 +1,3 @@
-/**
- * @file type_check.h
- * @author Gavin Zhao (gzmove), gzmove@outlook.com
- * @brief helper type definitions for cfg_io
- * @license MIT
- */
-
 #pragma once
 #include <lua.hpp>
 namespace gz_cfgio {//namespace begin

@@ -1,10 +1,3 @@
-/**
- * @file type_check.h
- * @author Gavin Zhao (gzmove), gzmove@outlook.com
- * @brief Type trait checkers
- * @license MIT
- */
-
 #pragma once
 
 #include <type_traits>
@@ -13,8 +6,8 @@
 #include <map>
 #include <unordered_map>
 
-#include "enum_def.h"
-#include "common_macro.h"
+#include "gz_enum_def.h"
+#include "gz_common_macro.h"
 
 namespace gz_cfgio {//namespace begin
     namespace detail {

@@ -6,8 +6,8 @@
 #include <functional>
 #include <lua.hpp>
 
-#include "enum_def.h"
-#include "type_check.h"
+#include "gz_enum_def.h"
+#include "gz_type_check.h"
 
 namespace gz_cfgio {
 	namespace detail {

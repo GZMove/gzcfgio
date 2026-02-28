@@ -2,7 +2,7 @@
 
 #include <ostream>
 
-#include "type_check.h"
+#include "gz_type_check.h"
 
 namespace gz_cfgio {
 	enum {

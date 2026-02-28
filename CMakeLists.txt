@@ -38,6 +38,7 @@ target_link_libraries(lua_depend_in INTERFACE ${LUA_LIBRARY})
 
 # set common feature
 add_library(gz_cfgio_common_features INTERFACE)
+target_include_directories(gz_cfgio_common_features INTERFACE "${CMAKE_SOURCE_DIR}/include")
 
 #check whether this project is the main project
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -57,16 +58,16 @@ set(SOURCES
 
 #headers
 set(HEADERS
-    "src/common_macro.h"
-    "src/enum_def.h"
-    "src/type_check.h"
-    "src/lua_serializer.hpp"
-    "src/lua_cfg_nomad.h"
-    "src/lua_cfg_io.h"
+    "include/gz_common_macro.h"
+    "include/gz_enum_def.h"
+    "include/gz_type_check.h"
+    "include/lua_serializer.hpp"
+    "include/lua_cfg_nomad.h"
+    "include/lua_cfg_io.h"
 )
 
 add_library(gzcfgio_obj OBJECT ${SOURCES})
-target_include_directories(gzcfgio_obj PUBLIC ${LUA_INCLUDE_DIR})
+target_include_directories(gzcfgio_obj PUBLIC ${LUA_INCLUDE_DIR} PUBLIC "${CMAKE_SOURCE_DIR}/include")
 if(MSVC)
     target_compile_definitions(gzcfgio_obj PRIVATE GZ_LIBRARY_EXPORTS)
 endif()

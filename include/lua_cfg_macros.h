@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common_macro.h"
+#include "gz_common_macro.h"
 #include "lua_cfg_io.h"
 #include "lua_serializer.hpp"
 
