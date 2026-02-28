@@ -89,7 +89,7 @@ namespace gz_cfgio{//namespace begin
     gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 
 
-#define GZCFGIOLUA_DEFINE_ENUMSTR(ETYPE, ...) \
+#define GZCFGIO_DEFINE_ENUMSTR(ETYPE, ...) \
     inline gz_cfgio::RetCode enum_map(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
         static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
         static const std::pair<ETYPE, const char*> maps[] = __VA_ARGS__;    \

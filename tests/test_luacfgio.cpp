@@ -946,7 +946,7 @@ namespace test_luacfgio {
         etest_5,
     };
 
-    GZCFGIOLUA_DEFINE_ENUMSTR(ETestStr, {
+    GZCFGIO_DEFINE_ENUMSTR(ETestStr, {
         {etest_3, "etest_3"},
         {etest_4, "etest_4"},
         {etest_5, "etest_5"}
