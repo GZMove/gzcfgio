@@ -1,10 +1,3 @@
-/**
- * @file common_macro.h
- * @author Gavin Zhao (gzmove), gzmove@outlook.com
- * @brief define common macros
- * @license MIT
- */
-
 #pragma once
 /**
  * By default, Visual Studio always returns the value 199711L for the __cplusplus preprocessor macro; 
