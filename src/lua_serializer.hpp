@@ -11,8 +11,8 @@ namespace gz_cfgio {
 	};
 
 	struct OutputIndent {
-		unsigned start = 0;
-		const unsigned step = 0;
+		int start = 0;
+		const int step = 0;
 	};
 
 	template <typename T>
