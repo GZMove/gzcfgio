@@ -107,6 +107,12 @@ namespace gz_cfgio {
 		{
 		}
 
+		const char* Separator() const {
+			if(IsOnlyChildren())
+				return "\n";
+			return ",\n";
+		}
+
 	private:
 		unsigned flag_ = kLuaOutputFlagNone;
 	};
@@ -132,6 +138,10 @@ namespace gz_cfgio {
 		template <typename OStream>
 		inline void AfterContent(OStream& os) const
 		{
+		}
+
+		const char* Separator() const {
+			return ",\n";
 		}
 	};
 
@@ -203,14 +213,18 @@ namespace gz_cfgio {
 			return content_tag_;
 		}
 
+		const char* Separator() const
+		{
+			return oper_.Separator();
+		}
 	private:
-		LuaOutputTag<T> content_tag_;
 		Oper oper_;
+		LuaOutputTag<T> content_tag_;
 	};
 
 	// common type
 	template <typename T>
-	auto serialize_to_lua(T& content, const char* name = nullptr) 
+	auto serialize_to_lua(const T& content, const char* name = nullptr) 
     	-> std::enable_if_t<!detail::is_unique_ptr<std::remove_cv_t<T>>::value, 
                         LuaOutputHelper<std::remove_cv_t<T>>>
 	{
@@ -256,16 +270,47 @@ namespace gz_cfgio {
 	}
 
 	/**
-	 * scalar types specialization
+	 * scalar types (exclude enum)specialization
 	 */
 	template <typename OStream, typename T,
-		std::enable_if_t< std::is_scalar<T>::value, bool> = true
+		std::enable_if_t<std::is_scalar<T>::value
+			&& !std::is_enum<T>::value,
+			bool
+		> = true
 	>
 	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
 		os << output.content;
 		return os;
 	}
+	template <typename OStream, typename E_TYPE>
+	inline OStream& output_enum(OStream& os, E_TYPE& data, detail::priority_tag<0>)
+	{
+		os << static_cast<int>(data);
+		return os;
+	}
 
+	template <typename OStream, typename E_TYPE,
+		std::enable_if_t<detail::has_enum_map<std::remove_cv_t<E_TYPE>>::value, bool> = true
+	>
+	inline OStream& output_enum(OStream& os, E_TYPE& data, detail::priority_tag<1>)
+	{
+		const char* str_temp = nullptr;
+        if(enum_map(const_cast<std::remove_cv_t<E_TYPE> &>(data), str_temp, EnumStrQuery::Enum2Str) == RetCode::OK)
+		{
+			os << str_temp;
+			return os;
+		}
+		return output_enum(os, data, detail::priority_tag<0>{});
+	}
+	/**
+	 * enum types specialization
+	 */
+	template <typename OStream, typename T,
+		std::enable_if_t< std::is_enum<T>::value, bool > = true
+	>
+	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
+		return output_enum(os, output.content, detail::priority_tag<1>{});
+	}
 	/**
 	 * std::string specialization
 	 */

@@ -223,7 +223,8 @@ namespace gz_cfgio {
                 auto ret = GetString(temp);
                 if (ret == RetCode::OK)
                 {
-                    if(enum_map(data, temp, EnumStrQuery::Str2Enum) != RetCode::OK)
+                    const char* temp_str = temp.c_str();
+                    if(enum_map(data, temp_str, EnumStrQuery::Str2Enum) != RetCode::OK)
                         return RetCode::NotMatch;
                     return RetCode::OK;
                 }

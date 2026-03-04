@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "gz_common_macro.h"
 #include "lua_cfg_io.h"
 #include "lua_serializer.hpp"
@@ -31,7 +33,7 @@ namespace gz_cfgio{//namespace begin
     GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFuncNonStrict, __VA_ARGS__)
 
 #define GZCFGIOLUA_TO_LUA_STREAM(m) \
-        os <<  #m" = " << gz_cfgio::lua_output_as_child(output.ContentTag().content.m) << ",\n";
+        os <<  #m" = " << gz_cfgio::lua_output_as_child(output.ContentTag().content.m) << output.Separator();
 
 #define GZCFGIOLUA_DEFINE_OUTPUT_FUNC_INTRUSIVE(TYPE, ...) \
 	template <typename OStream, typename Oper> \
@@ -90,11 +92,11 @@ namespace gz_cfgio{//namespace begin
 
 
 #define GZCFGIO_DEFINE_ENUMSTR(ETYPE, ...) \
-    inline gz_cfgio::RetCode enum_map(ETYPE& e, std::string& s, gz_cfgio::EnumStrQuery dir) { \
+    inline gz_cfgio::RetCode enum_map(ETYPE& e, const char*& s, gz_cfgio::EnumStrQuery dir) { \
         static_assert(std::is_enum<ETYPE>::value, #ETYPE " should be an enum when you define this function!");       \
         static const std::pair<ETYPE, const char*> maps[] = __VA_ARGS__;    \
         if(dir == gz_cfgio::EnumStrQuery::Str2Enum) { \
-            auto it = std::find_if(std::begin(maps), std::end(maps), [s](const std::pair<ETYPE, const char*>& i)->bool{ return s == i.second;}); \
+            auto it = std::find_if(std::begin(maps), std::end(maps), [s](const std::pair<ETYPE, const char*>& i)->bool{ return strcmp(s, i.second) == 0;}); \
             if(it != std::end(maps)) { e = it->first; return gz_cfgio::RetCode::OK; }  \
             else return gz_cfgio::RetCode::NotFound;    \
         } else {   \
