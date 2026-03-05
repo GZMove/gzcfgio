@@ -73,23 +73,19 @@ if(MSVC)
 endif()
 
 if(BUILD_SHARED_LIBS)
-    # create shared library
-    add_library(${GZCFGIO_LIB_NAME}_shared SHARED $<TARGET_OBJECTS:gzcfgio_obj>)
-    set_target_properties(${GZCFGIO_LIB_NAME}_shared PROPERTIES OUTPUT_NAME ${GZCFGIO_LIB_NAME})
-    target_link_libraries(${GZCFGIO_LIB_NAME}_shared PUBLIC lua_depend_in)
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    install(TARGETS ${GZCFGIO_LIB_NAME}_shared LIBRARY DESTINATION "lib")
-elseif(BUILD_STATIC_LIBS)
     # create shared library
-    add_library(${GZCFGIO_LIB_NAME}_static STATIC $<TARGET_OBJECTS:gzcfgio_obj>)
-    set_target_properties(${GZCFGIO_LIB_NAME}_static PROPERTIES OUTPUT_NAME ${GZCFGIO_LIB_NAME})
-    target_link_libraries(${GZCFGIO_LIB_NAME}_static PUBLIC lua_depend_in)
-
-    install(TARGETS ${GZCFGIO_LIB_NAME}_static LIBRARY DESTINATION "lib")
+    add_library(${GZCFGIO_LIB_NAME} SHARED $<TARGET_OBJECTS:gzcfgio_obj>)
+    target_link_libraries(${GZCFGIO_LIB_NAME} PUBLIC lua_depend_in)
+elseif(BUILD_STATIC_LIBS)
+    # create static library
+    add_library(${GZCFGIO_LIB_NAME} STATIC $<TARGET_OBJECTS:gzcfgio_obj>)
+    target_link_libraries(${GZCFGIO_LIB_NAME} PUBLIC lua_depend_in)
 endif()
 
 # installation rules
 install(FILES ${HEADERS} DESTINATION include/gzcfgio)
+install(TARGETS ${GZCFGIO_LIB_NAME} LIBRARY DESTINATION "lib")
 
 #build test when this is the main project
 if(MAIN_PROJECT)

@@ -9,17 +9,14 @@ set(TESTS_SRC
     test_lua_serializer.cpp
 )
 
-if(BUILD_STATIC_LIBS)
-    add_executable(test_cfg_lua_static ${TESTS_SRC})
-    target_include_directories(test_cfg_lua_static PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/doctest)
-    target_link_libraries(test_cfg_lua_static PUBLIC ${GZCFGIO_LIB_NAME}_static gz_cfgio_common_features lua_depend_in)
-    add_test(NAME cfg_lua_unit_test_static COMMAND test_cfg_lua_static)
+add_executable(test_cfg_lua ${TESTS_SRC})
+target_include_directories(test_cfg_lua PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/doctest)
+target_link_libraries(test_cfg_lua PUBLIC ${GZCFGIO_LIB_NAME} gz_cfgio_common_features lua_depend_in)
+# Only copy on Windows when building shared libraries
+if(WIN32 AND BUILD_SHARED_LIBS)
+# Ensure the shared library is available next to the test executable at runtime
+    add_custom_command(TARGET test_cfg_lua POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:${GZCFGIO_LIB_NAME}> $<TARGET_FILE_DIR:test_cfg_lua>)
 endif()
-
-if(BUILD_SHARED_LIBS)
-    add_executable(test_cfg_lua_shared ${TESTS_SRC})
-    target_include_directories(test_cfg_lua_shared PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/doctest)
-    target_link_libraries(test_cfg_lua_shared PUBLIC ${GZCFGIO_LIB_NAME}_shared gz_cfgio_common_features lua_depend_in)
-    add_test(NAME cfg_lua_unit_test_shared COMMAND test_cfg_lua_shared)
-endif()
+add_test(NAME cfg_lua_unit_test COMMAND test_cfg_lua)
 
