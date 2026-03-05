@@ -1,5 +1,3 @@
-cmake_minimum_required(VERSION 3.10)
-
 if (NOT GZCFGIO_LIB_NAME)
     message(FATAL_ERROR "Please Run cmake from this top-level project.")
 endif()

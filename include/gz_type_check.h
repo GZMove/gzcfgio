@@ -121,7 +121,7 @@ namespace gz_cfgio {//namespace begin
             std::enable_if_t<
                 std::is_same<
                     RetCode,
-                    decltype(enum_map(std::declval<E&>(), std::declval<std::string&>(), std::declval<EnumStrQuery>()))
+                    decltype(enum_map(std::declval<E&>(), std::declval<const char*&>(), std::declval<EnumStrQuery>()))
                 >::value,
             void
             >

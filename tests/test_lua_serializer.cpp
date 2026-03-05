@@ -261,6 +261,29 @@ TEST_CASE("test lua output stl")
 	}
 }
 
+enum class ECStrTest{
+	a,
+	b,
+};
+GZCFGIO_DEFINE_ENUMSTR(ECStrTest, {
+	{ECStrTest::a, "a"},
+})
+TEST_CASE("test enum")
+{
+	using namespace test_luacfgio;
+	using namespace gz_cfgio;
+	{
+		std::ostringstream os;
+		os << serialize_to_lua(ECStrTest::a);
+		CHECK_EQ(os.str(), "a");
+	}
+	{
+		std::ostringstream os;
+		os << serialize_to_lua(ECStrTest::b);
+		CHECK_EQ(os.str(), "1");
+	}
+}
+
 TEST_CASE("test struct")
 {
 	using namespace test_luacfgio;
@@ -268,7 +291,64 @@ TEST_CASE("test struct")
 	InnerType0 t = { 1, 2.34 };
 	std::ostringstream os;
 	os << serialize_to_lua(t).OnlyChildren();
-	CHECK_EQ(os.str(), "iia = 1,\niib = 2.34,\n");
+	CHECK_EQ(os.str(), "iia = 1\niib = 2.34\n");
+}
+
+TEST_CASE("test Alltype")
+{
+	const char* expected = 
+R"(a = 1
+b = 1.23456
+c = 1.23
+d = "alltypes's d"
+e = 99
+f = {
+ia = 2,
+ib = 2.34567,
+ic = {
+iia = 3,
+iib = 3.45678,
+},
+}
+g = 1
+sz = "chararraytest00"
+darr = {1.23, 3.14, 5.67}
+vec = {3, 4, 5}
+ec = 1
+arr = {4, 5, 6}
+li = {7, 8, 9}
+deq = {10, 11, 12}
+st = {16, 17, 18}
+mst = {16, 16, 17, 18}
+ust = {19, 20, 21}
+umst = {19, 20, 20, 21}
+stk = {22, 23, 24}
+que = {25, 26, 27}
+pque = {30, 28, 29}
+flist = {13, 14, 15}
+m = {{1, 4}, {2, 5}, {3, 6}}
+mm = {{1, 4}, {2, 5}, {2, 55}, {3, 6}}
+um = {{1, 4}, {2, 5}, {3, 6}}
+umm = {{1, 4}, {2, 5}, {2, 55}, {3, 6}}
+m_s = {{"a", 4}, {"b", 5}, {"c", 6}}
+mm_s = {{"a", 4}, {"b", 5}, {"c", 6}}
+um_s = {{"a", 4}, {"b", 5}, {"c", 6}}
+umm_s = {{"a", 4}, {"b", 5}, {"c", 6}}
+)";
+	
+	using namespace test_luacfgio;
+	using namespace gz_cfgio;
+	AllTypes t;
+    auto cfg = LuaCfgIo::LoadBuffer(expected, strlen(expected));
+    REQUIRE_EQ(cfg.Good(), true);
+    REQUIRE_EQ(cfg.GetTo(t), RetCode::OK);
+	std::ostringstream os;
+	os << serialize_to_lua(t).OnlyChildren();
+	auto cfg_out = LuaCfgIo::LoadBuffer(os.str().c_str(), os.str().length());
+	AllTypes t_reload;
+    REQUIRE_EQ(cfg_out.Good(), true);
+    REQUIRE_EQ(cfg_out.GetTo(t_reload), RetCode::OK);
+	REQUIRE_EQ(t, t_reload);
 }
 
 TEST_CASE("test unique_ptr")
@@ -279,6 +359,6 @@ TEST_CASE("test unique_ptr")
 	t_ptr->iia = 1;
 	t_ptr->iib = 2.34;
 	std::ostringstream os;
-	os << serialize_to_lua(t_ptr).OnlyChildren();
-	CHECK_EQ(os.str(), "iia = 1,\niib = 2.34,\n");
+	os << serialize_to_lua(t_ptr, "ptr");
+	CHECK_EQ(os.str(), "ptr = {\niia = 1,\niib = 2.34,\n}");
 }

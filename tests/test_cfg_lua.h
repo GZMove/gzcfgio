@@ -11,6 +11,8 @@
 #include <queue>
 #include <array>
 #include <forward_list>
+#include <cstring>
+#include <cmath>
 
 #include "lua_cfg_macros.h"
 
@@ -20,12 +22,28 @@ namespace test_luacfgio{
 	struct InnerType0 {
 		int iia;
 		double iib;
+
+		bool operator==(const InnerType0& other) const {
+			return iia == other.iia && std::abs(iib - other.iib) < 1e-9;
+		}
+
+		bool operator!=(const InnerType0& other) const {
+			return !(*this == other);
+		}
 	};
 
 	struct InnerType {
 		int ia;
 		double ib;
 		InnerType0 ic;
+
+		bool operator==(const InnerType& other) const {
+			return ia == other.ia && std::abs(ib - other.ib) < 1e-9 && ic == other.ic;
+		}
+
+		bool operator!=(const InnerType& other) const {
+			return !(*this == other);
+		}
 	};
 
 	enum EInner {
@@ -68,6 +86,46 @@ namespace test_luacfgio{
 		multimap<string, int> mm_s;
 		unordered_map<string, int> um_s;
 		unordered_multimap<string, int> umm_s;
+
+		bool operator==(const AllTypes& other) const {
+			if (a != other.a) return false;
+			if (std::abs(b - other.b) >= 1e-9) return false;
+			if (std::abs(c - other.c) >= 1e-6f) return false;
+			if (d != other.d) return false;
+			if (e != other.e) return false;
+			if (!(f == other.f)) return false;
+			if (g != other.g) return false;
+			if (memcmp(sz, other.sz, sizeof(sz)) != 0) return false;
+			for (int i = 0; i < 3; i++) {
+				if (std::abs(darr[i] - other.darr[i]) >= 1e-9) return false;
+			}
+			if (vec != other.vec) return false;
+			if (ec != other.ec) return false;
+			if (arr != other.arr) return false;
+			if (li != other.li) return false;
+			if (deq != other.deq) return false;
+			if (st != other.st) return false;
+			if (mst != other.mst) return false;
+			if (ust != other.ust) return false;
+			if (umst != other.umst) return false;
+			{ stack<int> t1 = stk; stack<int> t2 = other.stk; while (!t1.empty() && !t2.empty()) { if (t1.top() != t2.top()) return false; t1.pop(); t2.pop(); } if (!t1.empty() || !t2.empty()) return false; }
+			{ queue<int> t1 = que; queue<int> t2 = other.que; while (!t1.empty() && !t2.empty()) { if (t1.front() != t2.front()) return false; t1.pop(); t2.pop(); } if (!t1.empty() || !t2.empty()) return false; }
+			{ priority_queue<int> t1 = pque; priority_queue<int> t2 = other.pque; while (!t1.empty() && !t2.empty()) { if (t1.top() != t2.top()) return false; t1.pop(); t2.pop(); } if (!t1.empty() || !t2.empty()) return false; }
+			if (flist != other.flist) return false;
+			if (m != other.m) return false;
+			if (mm != other.mm) return false;
+			if (um != other.um) return false;
+			if (umm != other.umm) return false;
+			if (m_s != other.m_s) return false;
+			if (mm_s != other.mm_s) return false;
+			if (um_s != other.um_s) return false;
+			if (umm_s != other.umm_s) return false;
+			return true;
+		}
+
+		bool operator!=(const AllTypes& other) const {
+			return !(*this == other);
+		}
 	};
 
 	GZCFGIOLUA_DEFINE_BRIDGE(InnerType0, iia, iib);

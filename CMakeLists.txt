@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.14)
 
 project(gzcfgio LANGUAGES CXX)
 
@@ -66,8 +66,11 @@ set(HEADERS
     "include/lua_cfg_io.h"
 )
 
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 add_library(gzcfgio_obj OBJECT ${SOURCES})
 target_include_directories(gzcfgio_obj PUBLIC ${LUA_INCLUDE_DIR} PUBLIC "${CMAKE_SOURCE_DIR}/include")
+#target_compile_features(gzcfgio_obj PRIVATE c_position_independent_code cxx_position_independent_code)
 if(MSVC)
     target_compile_definitions(gzcfgio_obj PRIVATE GZ_LIBRARY_EXPORTS)
 endif()
