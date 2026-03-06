@@ -20,7 +20,47 @@ namespace gz_cfgio {
 		const T& content;
 	};
 
+	template <typename T, typename = void>
+	struct LuaOutputHeadEnd{
+		static constexpr const char* Head(){ return "{\n"; }
+		static constexpr const char* End(){ return "}"; }
+	};
+
 	template <typename T>
+	struct LuaOutputHeadEnd<T,
+		std::enable_if_t<
+			std::is_scalar<T>::value /*scalar types do not have head and end*/
+			||detail::is_std_string<T>::value /*quotation marks are treated as the content of a string*/
+			||detail::is_char_array<T>::value /*character arrays are treated as a string*/
+			, void
+		>
+	>
+	{
+		static constexpr const char* Head(){ return nullptr; }
+		static constexpr const char* End(){ return nullptr; }
+	};
+
+	template <typename T, typename = void>
+	struct LuaOutputArrayElementTraits{
+		static constexpr const char* Separator(){ return ",\n"; }
+		static constexpr bool NeedIntend(){ return true; }
+	};
+
+	template <typename T>
+	struct LuaOutputArrayElementTraits<T,
+		std::enable_if_t<
+			std::is_scalar<T>::value /*scalar type will be put in a line*/
+			&& !detail::is_char_ptr<T>::value /*exclude char* ... */
+			&& !detail::has_enum_map<T>::value /*exclude enum which has string map*/
+			, void
+		>
+	>
+	{
+		static constexpr const char* Separator(){ return ", "; }
+		static constexpr bool NeedIntend(){ return false; }
+	};
+
+	//template <typename T>
 	class LuaOutputOperBase{
 	public:
 		LuaOutputOperBase(const char* name) noexcept
@@ -28,31 +68,14 @@ namespace gz_cfgio {
 		{
 		}
 
-		void SetIndent(OutputIndent* indent) noexcept
+		void SetIndent(OutputIndent* indent) const noexcept
 		{
-			if(indent && indent->step > 0)
-				indent_ = indent;
+			indent_ = indent;
 		}
 
 		OutputIndent* GetIndent() const noexcept
 		{
 			return indent_;
-		}
-
-		void IncreaseIndent() noexcept
-		{
-			if (indent_)
-			{
-				indent_->start += indent_->step;
-			}
-		}
-
-		void RestoreIndent() noexcept
-		{
-			if (indent_)
-			{
-				indent_->start -= indent_->step;
-			}
 		}
 
 		template <typename OStream>
@@ -73,15 +96,31 @@ namespace gz_cfgio {
 				os << name_ << " = ";
 		}
 		
+		void IncreaseIndent() const noexcept
+		{
+			if (indent_)
+			{
+				indent_->start += indent_->step;
+			}
+		}
+
+		void RestoreIndent() const noexcept
+		{
+			if (indent_)
+			{
+				indent_->start -= indent_->step;
+			}
+		}
+
 	protected:
 		const char* const name_;
-		OutputIndent* indent_ = nullptr;
+		mutable OutputIndent* indent_ = nullptr;
 	};
 
 	template <typename T, typename = void>
-	class LuaOutputOper : public LuaOutputOperBase<T>{
+	class LuaOutputOper : public LuaOutputOperBase{
 	public:
-		using LuaOutputOperBase<T>::LuaOutputOperBase;
+		using LuaOutputOperBase::LuaOutputOperBase;
 
 		void OnlyChildren()
 		{
@@ -99,16 +138,38 @@ namespace gz_cfgio {
 			{
 				this->Indent(os);
 				this->OutputName(os);
+#ifdef __cpp_if_constexpr
+				if constexpr (LuaOutputHeadEnd<T>::Head())
+#else
+				if (LuaOutputHeadEnd<T>::Head())
+#endif
+				{
+					os << LuaOutputHeadEnd<T>::Head();
+				}
 			}
+			this->IncreaseIndent();
 		}
 
 		template <typename OStream>
 		void AfterContent(OStream& os) const
 		{
+			this->RestoreIndent();
+			if(!IsOnlyChildren())
+			{
+#ifdef __cpp_if_constexpr
+				if constexpr (LuaOutputHeadEnd<T>::End())
+#else
+				if (LuaOutputHeadEnd<T>::End())
+#endif
+				{
+					this->Indent(os);
+					os << LuaOutputHeadEnd<T>::End();
+				}
+			}
 		}
 
-		const char* Separator() const {
-			if(IsOnlyChildren())
+		const char* const Separator() const {
+			if(IsOnlyChildren())//for data structures with only children, the children will be treated as global variables, so the separator is a new line
 				return "\n";
 			return ",\n";
 		}
@@ -118,9 +179,16 @@ namespace gz_cfgio {
 	};
 
 	template <typename T>
-	class LuaOutputOperNotRoot : public LuaOutputOperBase<T> {
+	class LuaOutputOperNotRoot : public LuaOutputOperBase {
 	public:
-		using LuaOutputOperBase<T>::LuaOutputOperBase;
+		using LuaOutputOperBase::LuaOutputOperBase;
+
+		template<typename ParentT>
+		LuaOutputOperNotRoot(const ParentT& p, const char* name) noexcept
+			: LuaOutputOperBase(name)
+		{
+			this->SetIndent(p.GetIndent());
+		}
 
 		void OnlyChildren() = delete;
 
@@ -133,14 +201,33 @@ namespace gz_cfgio {
 		{
 			this->Indent(os);
 			this->OutputName(os);
+#ifdef __cpp_if_constexpr
+			if constexpr (LuaOutputHeadEnd<T>::Head())
+#else
+			if (LuaOutputHeadEnd<T>::Head())
+#endif
+			{
+				os << LuaOutputHeadEnd<T>::Head();
+			}
+			this->IncreaseIndent();
 		}
 
 		template <typename OStream>
 		inline void AfterContent(OStream& os) const
 		{
+			this->RestoreIndent();
+#ifdef __cpp_if_constexpr
+			if constexpr (LuaOutputHeadEnd<T>::End())
+#else
+			if (LuaOutputHeadEnd<T>::End())
+#endif
+			{
+				this->Indent(os);
+				os << LuaOutputHeadEnd<T>::End();
+			}
 		}
 
-		const char* Separator() const {
+		constexpr const char* Separator() const {
 			return ",\n";
 		}
 	};
@@ -164,9 +251,16 @@ namespace gz_cfgio {
 	template <typename T, typename Oper = LuaOutputOper<T>>
 	class LuaOutputHelper{
 	public:
-		explicit LuaOutputHelper(const T& content, const char* name = nullptr)
-			: oper_(name)
-			, content_tag_({ content })
+		explicit LuaOutputHelper(const T& content, const char* name)
+			: data_(content)
+			, oper_(name)
+		{
+		}
+
+		template<typename ParentContent, typename ParentOper>
+		LuaOutputHelper(const T& content, const LuaOutputHelper<ParentContent, ParentOper>& p, const char* name)
+			: data_(content)
+			, oper_(p, name)
 		{
 		}
 
@@ -174,6 +268,11 @@ namespace gz_cfgio {
 		{
 			oper_.SetIndent(indent);
 			return *this;
+		}
+
+		OutputIndent* GetIndent() const noexcept
+		{
+			return oper_.GetIndent();
 		}
 
 		LuaOutputHelper& OnlyChildren() noexcept
@@ -199,27 +298,18 @@ namespace gz_cfgio {
 			oper_.AfterContent(os);
 		}
 
-		void IncreaseIndent() noexcept
+		const T& Data() const noexcept
 		{
-			oper_.IncreaseIndent();
+			return data_;
 		}
 
-		void RestoreIndent() noexcept
-		{
-			oper_.RestoreIndent();
-		}
-
-		const LuaOutputTag<T>& ContentTag() const {
-			return content_tag_;
-		}
-
-		const char* Separator() const
+		const char* const Separator() const
 		{
 			return oper_.Separator();
 		}
 	private:
+		const T& data_;
 		Oper oper_;
-		LuaOutputTag<T> content_tag_;
 	};
 
 	// common type
@@ -239,20 +329,17 @@ namespace gz_cfgio {
     	return LuaOutputHelper<std::remove_cv_t<T>>(*content, name);
 	}
 
-	template <typename T>
-	inline auto lua_output_as_child(T& content, const char* name = nullptr)
+	template <typename T, typename ParentHelperT>
+	auto lua_output_as_child(T& content, const ParentHelperT& p, const char* name = nullptr)
 	{
-		return LuaOutputHelper<std::remove_cv_t<T>, LuaOutputOperNotRoot<std::remove_cv_t<T>>>(content, name);
+		return LuaOutputHelper<std::remove_cv_t<T>, LuaOutputOperNotRoot<std::remove_cv_t<T>>>(content, p, name);
 	}
 
-	template <typename OStream, typename T, typename Oper>
-	inline OStream& operator<<(OStream& os, const LuaOutputHelper<T, Oper>& output)
-	{
-		output.BeforeContent(os);
-		os << output.ContentTag();
-		output.AfterContent(os);
-		return os;
-	}
+#define GZCFGIOLUA_CHILD_OUTPUT(parent_helper, child) \
+    gz_cfgio::lua_output_as_child(parent_helper.Data().child, parent_helper, #child)
+
+#define GZCFGIOLUA_CHILD_OUTPUT_NONAME(parent_helper, child) \
+    gz_cfgio::lua_output_as_child(parent_helper.Data().child, parent_helper)
 
 	/**
 	 * bool specialization
@@ -263,6 +350,9 @@ namespace gz_cfgio {
 		return os;
 	}
 
+	/**
+	 * char
+	 */
 	template <typename OStream>
 	inline OStream& operator<<(OStream& os, const LuaOutputTag<char>& output) {
 		os << int(output.content);
@@ -282,6 +372,10 @@ namespace gz_cfgio {
 		os << output.content;
 		return os;
 	}
+
+	/**
+	 * enum types specialization, output as integral value
+	 */
 	template <typename OStream, typename E_TYPE>
 	inline OStream& output_enum(OStream& os, E_TYPE& data, detail::priority_tag<0>)
 	{
@@ -289,6 +383,9 @@ namespace gz_cfgio {
 		return os;
 	}
 
+	/**
+	 * enum types specialization, if there is a enum-to-string map defined, the string will be output, otherwise the integral value will be output
+	 */
 	template <typename OStream, typename E_TYPE,
 		std::enable_if_t<detail::has_enum_map<std::remove_cv_t<E_TYPE>>::value, bool> = true
 	>
@@ -297,11 +394,12 @@ namespace gz_cfgio {
 		const char* str_temp = nullptr;
         if(enum_map(const_cast<std::remove_cv_t<E_TYPE> &>(data), str_temp, EnumStrQuery::Enum2Str) == RetCode::OK)
 		{
-			os << str_temp;
+			os << "\"" << str_temp << "\"";
 			return os;
 		}
 		return output_enum(os, data, detail::priority_tag<0>{});
 	}
+
 	/**
 	 * enum types specialization
 	 */
@@ -311,6 +409,7 @@ namespace gz_cfgio {
 	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
 		return output_enum(os, output.content, detail::priority_tag<1>{});
 	}
+
 	/**
 	 * std::string specialization
 	 */
@@ -322,24 +421,38 @@ namespace gz_cfgio {
 		return os;
 	}
 
-	template <typename OStream, typename T, size_t N,
+	/**
+	 * C array specialization(not character arrays), output as table
+	 */
+	template <typename OStream, typename Oper, typename T, size_t N,
 		std::enable_if_t<!detail::is_character<T>, bool> = true
 	>
-	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<T[N]>& output) {
-		os << "{";
+	//OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<T[N]>& output) {
+	void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<T[N], Oper>& output) {
+		//os << "{";
 #ifdef __cpp_if_constexpr
 		if constexpr (N > 0)
 #else
-		if(N > 0)
+		if (N > 0)
 #endif
-			os << lua_output_as_child(output.content[0]);
+			os << lua_output_as_child(output.Data()[0], output);
+
 		for(size_t i = 1; i < N; ++i) {
-			os << ", " << lua_output_as_child(output.content[i]);
+			auto content_helper = lua_output_as_child(output.Data()[i], output);
+#ifdef __cpp_if_constexpr
+			if constexpr (!LuaOutputArrayElementTraits<T>::NeedIntend())
+#else
+			if (!LuaOutputArrayElementTraits<T>::NeedIntend())
+#endif
+				content_helper.SetIndent(nullptr);
+			os << LuaOutputArrayElementTraits<T>::Separator() << content_helper;
 		}
-		os << "}";
-		return os;
+		os << "\n";
 	}
 
+	/**
+	 * character array specialization, output as string
+	 */
 	template <typename OStream, typename T, size_t N,
 		std::enable_if_t<detail::is_character<T>, bool> = true
 	>
@@ -348,6 +461,9 @@ namespace gz_cfgio {
 		return os;
 	}
 
+	/**
+	 * character pointer specialization, output as string
+	 */
 	template <typename OStream, typename T,
 		std::enable_if_t<detail::is_character<T>, bool> = true
 	>
@@ -359,60 +475,72 @@ namespace gz_cfgio {
 	/**
 	 * std::pair specialization
 	 */
-	template <typename OStream, typename T1, typename T2>
-	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<std::pair<T1, T2>>& output) {
-		os << "{" << lua_output_as_child(output.content.first) << ", " << lua_output_as_child(output.content.second) << "}";
-		return os;
+	template <typename OStream, typename Oper, typename T1, typename T2>
+	void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<std::pair<T1, T2>, Oper>& output) {
+		constexpr bool need_intent = LuaOutputArrayElementTraits<T1>::NeedIntend()
+			|| LuaOutputArrayElementTraits<T2>::NeedIntend(); 
+		os << GZCFGIOLUA_CHILD_OUTPUT_NONAME(output, first);
+#ifdef __cpp_if_constexpr
+		if constexpr (need_intent)
+#else
+		if(need_intent)
+#endif
+			os << ",\n" << GZCFGIOLUA_CHILD_OUTPUT_NONAME(output, second) << "\n";
+		else
+			os << ", " << lua_output_as_child(output.Data().second, output).SetIndent(nullptr) << "\n";
 	}
 
-	template <typename OStream, typename T, size_t...Idx>
-	inline OStream& output_tuple_impl(OStream& os, const gz_cfgio::LuaOutputTag<T>& output, std::index_sequence<Idx...>) {
-		auto dummy = { 0, (os << (Idx ? ", " : "") << lua_output_as_child(std::get<Idx>(output.content)), 0) ... };
-		return os;
+	template <typename OStream, typename Oper, typename T, size_t...Idx>
+	void output_tuple_impl(OStream& os, const gz_cfgio::LuaOutputHelper<T, Oper>& output, std::index_sequence<Idx...>) {
+		auto dummy = { 0, (os << (Idx ? ",\n" : "") << lua_output_as_child(std::get<Idx>(output.Data()), output), 0) ... };
 	}
 
-	template <typename OStream, typename... Args>
-	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<std::tuple<Args...>>& output) {
-		std::forward<OStream>(os) << "{";
+	template <typename OStream, typename Oper, typename... Args>
+	void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<std::tuple<Args...>, Oper>& output) {
 		output_tuple_impl(os, output, std::index_sequence_for<Args...>{});
-		os << "}";
-		return os;
+		os << "\n";
 	}
 
 	/**
 	 * for types with iterators
 	 */
-	template <typename OStream, typename T,
+	template <typename OStream, typename Oper, typename T,
 		std::enable_if_t<
 			!detail::is_std_string<T>::value
 			&& detail::has_iterator<T>::value,
 			bool
 		> = true
 	>
-	OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<T>& output) {
-		os << "{";
-		auto it = output.content.begin();
-		if(it != output.content.end()) {
-			os << lua_output_as_child(*it);
+	void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<T, Oper>& output) {
+		const auto & content = output.Data();
+		auto it = content.begin();
+		if(it != content.end()) {
+			os << lua_output_as_child(*it, output);
 			++it;
 		}
-		for(; it != output.content.end(); ++it) {
-			os << ", " << lua_output_as_child(*it);
+		for(; it != content.end(); ++it) {
+			auto content_helper = lua_output_as_child(*it, output);
+			#ifdef __cpp_if_constexpr
+			if constexpr (!LuaOutputArrayElementTraits<typename std::remove_cv_t<T>::value_type>::NeedIntend())
+			#else
+			if (!LuaOutputArrayElementTraits<typename std::remove_cv_t<T>::value_type>::NeedIntend())
+			#endif
+				content_helper.SetIndent(nullptr);
+			os << LuaOutputArrayElementTraits<typename std::remove_cv_t<T>::value_type>::Separator() << content_helper;
 		}
-		os << "}";
-		return os;
+		os << "\n";
 	}
 
 	/**
 	 * for adaptors like stack, queue, priority_queue
 	 */
-	template <typename OStream, typename T,
+	template <typename OStream, typename Oper, typename T,
 		std::enable_if_t<
 			detail::has_container<T>::value,
 			bool
 		> = true
 	>
-	OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
+	void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<T, Oper>& output) {
 		struct _Container_exposer : T{
 			using T::c;
 
@@ -422,8 +550,28 @@ namespace gz_cfgio {
 		};
 
 		constexpr auto _Mem_cont_ptr = &_Container_exposer::c;
-		os << lua_output_as_child(output.content.*_Mem_cont_ptr);
+		ostream_output_impl(os, lua_output_as_child(output.Data().*_Mem_cont_ptr, output));
+	}
 
+	template <typename OStream, typename T, typename Oper,
+		std::enable_if_t<detail::has_ostream_output_impl<OStream, gz_cfgio::LuaOutputHelper<T, Oper>>::value, bool> = true
+	>
+	OStream& operator<<(OStream& os, const LuaOutputHelper<T, Oper>& output)
+	{
+		output.BeforeContent(os);
+		ostream_output_impl(os, output);
+		output.AfterContent(os);
+		return os;
+	}
+
+	template <typename OStream, typename T, typename Oper,
+		std::enable_if_t<!detail::has_ostream_output_impl<OStream, gz_cfgio::LuaOutputHelper<T, Oper>>::value, bool> = true
+	>
+	OStream& operator<<(OStream& os, const LuaOutputHelper<T, Oper>& output)
+	{
+		output.BeforeContent(os);
+		os << LuaOutputTag<T>{output.Data()};
+		output.AfterContent(os);
 		return os;
 	}
 }

@@ -207,7 +207,7 @@ namespace gz_cfgio {
          */
         template <typename T,
             std::enable_if_t<
-                std::is_enum<T>::value&& detail::has_enum_map<T>::value,
+                detail::has_enum_map<T>::value,
                 bool
             > = true
         >
@@ -432,7 +432,7 @@ namespace gz_cfgio {
             RetCode ret = RetCode::OK;
             size_t len = luaL_len(L, node_->stack_index);
             size_t need_len = len_fix(len);
-            for (int i = 0; i < std::min(len, need_len); i++)
+            for (int i = 0; i < int(std::min(len, need_len)); i++)
             {
                 // the index in lua table is started from 1
                 RetCode temp_ret = At(i + 1).GetTo(arr[i]);

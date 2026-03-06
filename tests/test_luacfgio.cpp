@@ -121,6 +121,8 @@ namespace test_luacfgio {
         darr = {1.23, 3.14, 5.67};
         darr_err0 = {1.23, 3.14};
         darr_err1 = {1.23, 3.14, 'abc'};
+        p = { first=1, second={iia = 3, iib = 3.45678} }
+        t = {1, 1.23456, 'tuple'}
         vec = {3, 4, nil, 0x10}
         vec0 = {}
         ec = 1;
@@ -251,7 +253,6 @@ namespace test_luacfgio {
                 auto temp = cfg.At("f");
                 CHECK_EQ(temp.GetTo(it), RetCode::OK);
                 int stack_top = LuaCfgIoTestHelper(cfg).StackTop();
-                cout << "stack top after get \"f\":" << stack_top << endl;
                 CHECK_GT(stack_top, 0);
                 CHECK_EQ(cfg.At("f_err0").GetTo(it), RetCode::TypeError);
                 CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), stack_top);
@@ -881,7 +882,7 @@ namespace test_luacfgio {
         SUBCASE("Macro test A")
         {
             MacroTest t = cfg;
-            REQUIRE(t == MacroTest(123, 3.1415926, 3.14, "abc"));
+            REQUIRE(t == MacroTest(123, 3.1415926, (float)3.14, "abc"));
         }
         SUBCASE("Macro test B")
         {
@@ -897,7 +898,7 @@ namespace test_luacfgio {
         {
             REQUIRE_EQ(cfg.LuaType(), LuaValueType::ROOT);
             const char* s = "do not be found";
-            MacroTest3 t{ 1, 1.23, 5.667, s };
+            MacroTest3 t{ 1, 1.23, (float)5.667, s };
             CHECK_EQ(RetCode::OK, cfg.GetTo(t));
             CHECK_EQ(t.inta, 123);
             CHECK(t.doubleb == doctest::Approx(3.1415926));
@@ -912,7 +913,7 @@ namespace test_luacfgio {
         )";
 
             cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
-            t = MacroTest3{ 1, 1.23, 5.667, s };
+            t = MacroTest3{ 1, 1.23, (float)5.667, s };
             CHECK_EQ(RetCode::TypeError, cfg.GetTo(t));
 
             buf = R"(
@@ -923,7 +924,7 @@ namespace test_luacfgio {
         )";
 
             cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
-            t = MacroTest3{ 1, 1.23, 5.667, s };
+            t = MacroTest3{ 1, 1.23, float(5.667), s };
             CHECK_EQ(RetCode::OK, cfg.GetTo(t));
             CHECK_EQ(t.inta, 123);
             CHECK(t.doubleb == doctest::Approx(3.1415926));

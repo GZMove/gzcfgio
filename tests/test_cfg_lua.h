@@ -64,6 +64,8 @@ namespace test_luacfgio{
 		EInner g;
 		char sz[16];
 		double darr[3];
+		std::pair<int, InnerType0> p;
+		std::tuple<int, double, string> t;
 		vector<int> vec;
 		ECTest ec;
 		array<int, 3> arr;
@@ -120,6 +122,8 @@ namespace test_luacfgio{
 			if (mm_s != other.mm_s) return false;
 			if (um_s != other.um_s) return false;
 			if (umm_s != other.umm_s) return false;
+			if (p != other.p) return false;
+			if (t != other.t) return false;
 			return true;
 		}
 
@@ -156,7 +160,7 @@ namespace test_luacfgio{
 
 	GZCFGIOLUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
 
-	GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, vec, ec, arr, li, deq, st,
+	GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, p, t, vec, ec, arr, li, deq, st,
 		mst, ust, umst, stk, que, pque, flist, m, mm, um, umm, m_s, mm_s, um_s, umm_s)
 
 }

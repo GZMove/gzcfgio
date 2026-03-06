@@ -53,6 +53,18 @@ namespace gz_cfgio {//namespace begin
 		template<typename CharT, typename Traits, typename Alloc>
 		struct is_std_string<std::basic_string<CharT, Traits, Alloc>> : std::true_type {};
 
+        template<typename T, typename = void>
+        struct is_char_array : std::false_type {};
+
+        template<typename CharT, size_t N>
+        struct is_char_array<CharT[N], std::enable_if_t<is_character<CharT>, void>> : std::true_type {};
+
+        template<typename T, typename = void>
+        struct is_char_ptr: std::false_type {};
+
+        template<typename CharT>
+        struct is_char_ptr<CharT*, std::enable_if_t<is_character<CharT>, void>> : std::true_type {};
+
         template<typename T>
         struct is_std_pair : std::false_type {};
 
@@ -119,6 +131,7 @@ namespace gz_cfgio {//namespace begin
         template <typename E>
         struct has_enum_map<E,
             std::enable_if_t<
+                std::is_enum<E>::value &&
                 std::is_same<
                     RetCode,
                     decltype(enum_map(std::declval<E&>(), std::declval<const char*&>(), std::declval<EnumStrQuery>()))
@@ -127,6 +140,14 @@ namespace gz_cfgio {//namespace begin
             >
         > : std::true_type {
         };
+
+        template <typename OStream, typename Output, typename = void>
+        struct has_ostream_output_impl : std::false_type {};
+
+        template <typename OStream, typename Output>
+        struct has_ostream_output_impl<OStream, Output,
+            void_t<decltype(ostream_output_impl(std::declval<OStream&>(), std::declval<Output&>()))>
+        > : std::true_type {};
 
 		// insert(value_type&&)
 		template <typename C, typename = void>

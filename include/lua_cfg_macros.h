@@ -33,28 +33,18 @@ namespace gz_cfgio{//namespace begin
     GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFuncNonStrict, __VA_ARGS__)
 
 #define GZCFGIOLUA_TO_LUA_STREAM(m) \
-        os <<  #m" = " << gz_cfgio::lua_output_as_child(output.ContentTag().content.m) << output.Separator();
+        os << GZCFGIOLUA_CHILD_OUTPUT(output, m) << output.Separator();
 
 #define GZCFGIOLUA_DEFINE_OUTPUT_FUNC_INTRUSIVE(TYPE, ...) \
-	template <typename OStream, typename Oper> \
-	friend OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputHelper<TYPE, Oper>& output) { \
-		output.BeforeContent(os); \
-        if(!output.IsOnlyChildren()) os << '{'; \
+    template <typename OStream, typename Oper> \
+    friend void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<TYPE, Oper>& output) { \
         GZ_LOOP_CALL(GZCFGIOLUA_TO_LUA_STREAM, __VA_ARGS__) \
-        if(!output.IsOnlyChildren()) os << '}'; \
-		output.AfterContent(os); \
-		return os; \
 	}
 
 #define GZCFGIOLUA_DEFINE_OUTPUT_FUNC(TYPE, ...) \
-	template <typename OStream, typename Oper> \
-	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputHelper<TYPE, Oper>& output) { \
-		output.BeforeContent(os); \
-        if(!output.IsOnlyChildren()) os << "{\n"; \
+    template <typename OStream, typename Oper> \
+    void ostream_output_impl(OStream& os, const gz_cfgio::LuaOutputHelper<TYPE, Oper>& output) { \
         GZ_LOOP_CALL(GZCFGIOLUA_TO_LUA_STREAM, __VA_ARGS__) \
-        if(!output.IsOnlyChildren()) os << '}'; \
-		output.AfterContent(os); \
-		return os; \
 	}
 
     /**

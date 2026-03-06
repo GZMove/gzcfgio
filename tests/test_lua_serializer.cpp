@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <stack>
 #include <queue>
+#include <iostream>
 
 #include <doctest.h>
 #include "lua_serializer.hpp"
@@ -52,7 +53,7 @@ TEST_CASE("lua output test for scalar and C array")
 		int arr[3] = { 1, 2, 3 };
 		std::ostringstream os;
 		os << serialize_to_lua(arr);
-		CHECK_EQ(os.str(), "{1, 2, 3}");
+		CHECK_EQ(os.str(), "{\n1, 2, 3\n}");
 	}
 	{
 		char sza[] = "Hello";
@@ -75,25 +76,25 @@ TEST_CASE("test lua output stl")
 		std::pair<int, double> p = { 42, 2.71828 };
 		std::ostringstream os;
 		os << serialize_to_lua(p);
-		CHECK_EQ(os.str(), "{42, 2.71828}");
+		CHECK_EQ(os.str(), "{\n42, 2.71828\n}");
 	}
 	{
 		std::tuple<int, double, std::string> t = { 7, 1.61803, "tuple" };
 		std::ostringstream os;
 		os << serialize_to_lua(t);
-		CHECK_EQ(os.str(), "{7, 1.61803, \"tuple\"}");
+		CHECK_EQ(os.str(), "{\n7,\n1.61803,\n\"tuple\"\n}");
 	}
 	{
 		std::array<float, 4> arr = { 0.1f, 0.2f, 0.3f, 0.4f };
 		std::ostringstream os;
 		os << serialize_to_lua(arr);
-		CHECK_EQ(os.str(), "{0.1, 0.2, 0.3, 0.4}");
+		CHECK_EQ(os.str(), "{\n0.1, 0.2, 0.3, 0.4\n}");
 	}
 	{
 		std::vector<std::string> vec = { "one", "two", "three" };
 		std::ostringstream os;
 		os << serialize_to_lua(vec);
-		CHECK_EQ(os.str(), "{\"one\", \"two\", \"three\"}");
+		CHECK_EQ(os.str(), "{\n\"one\",\n\"two\",\n\"three\"\n}");
 	}
 
 	{
@@ -237,7 +238,7 @@ TEST_CASE("test lua output stl")
 		stk.push(1); stk.push(2); stk.push(3);
 		std::ostringstream os;
 		os << serialize_to_lua(stk);
-		CHECK_EQ(os.str(), "{1, 2, 3}");
+		CHECK_EQ(os.str(), "{\n1, 2, 3\n}");
 	}
 
 	{
@@ -245,7 +246,7 @@ TEST_CASE("test lua output stl")
 		q.push(4); q.push(5); q.push(6);
 		std::ostringstream os;
 		os << serialize_to_lua(q);
-		CHECK_EQ(os.str(), "{4, 5, 6}");
+		CHECK_EQ(os.str(), "{\n4, 5, 6\n}");
 	}
 	{
 		std::priority_queue<int> pq;
@@ -254,10 +255,14 @@ TEST_CASE("test lua output stl")
 		os << serialize_to_lua(pq);
 		auto s = os.str();
 		CHECK_EQ(s.front(), '{');
-		CHECK_EQ(s[1], '9');
 		CHECK_EQ(s.back(), '}');
-		CHECK_NE(s.find("7"), std::string::npos);
-		CHECK_NE(s.find("8"), std::string::npos);
+		auto pos9 = s.find("9");
+		auto pos7 = s.find("7");
+		auto pos8 = s.find("8");
+		CHECK_NE(pos9, std::string::npos);
+		CHECK_NE(pos7, std::string::npos);
+		CHECK_NE(pos8, std::string::npos);
+		CHECK((pos9 < pos8 && pos9 < pos7) == true); // 9 should come before 8
 	}
 }
 
@@ -275,7 +280,7 @@ TEST_CASE("test enum")
 	{
 		std::ostringstream os;
 		os << serialize_to_lua(ECStrTest::a);
-		CHECK_EQ(os.str(), "a");
+		CHECK_EQ(os.str(), "\"a\"");
 	}
 	{
 		std::ostringstream os;
@@ -313,6 +318,8 @@ iib = 3.45678,
 g = 1
 sz = "chararraytest00"
 darr = {1.23, 3.14, 5.67}
+p = {1, {iia = 3, iib = 3.45678}}
+t = {1, 1.23456, "tuple"}
 vec = {3, 4, 5}
 ec = 1
 arr = {4, 5, 6}
@@ -349,6 +356,8 @@ umm_s = {{"a", 4}, {"b", 5}, {"c", 6}}
     REQUIRE_EQ(cfg_out.Good(), true);
     REQUIRE_EQ(cfg_out.GetTo(t_reload), RetCode::OK);
 	REQUIRE_EQ(t, t_reload);
+	OutputIndent indent = { 0, 2 };
+	std::cout << serialize_to_lua(t, "alltype_example").SetIndent(&indent) << std::endl;
 }
 
 TEST_CASE("test unique_ptr")
