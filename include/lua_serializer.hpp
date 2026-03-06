@@ -351,10 +351,12 @@ namespace gz_cfgio {
 	}
 
 	/**
-	 * char
+	 * character specialization, output as integral value
 	 */
-	template <typename OStream>
-	inline OStream& operator<<(OStream& os, const LuaOutputTag<char>& output) {
+	template <typename OStream, typename T,
+		std::enable_if_t<detail::is_character<T>, bool> = true
+	>
+	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
 		os << int(output.content);
 		return os;
 	}
@@ -364,7 +366,8 @@ namespace gz_cfgio {
 	 */
 	template <typename OStream, typename T,
 		std::enable_if_t<std::is_scalar<T>::value
-			&& !std::is_enum<T>::value,
+			&& !std::is_enum<T>::value
+			&& !detail::is_character<T>,
 			bool
 		> = true
 	>

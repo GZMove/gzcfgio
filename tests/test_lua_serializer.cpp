@@ -302,7 +302,9 @@ TEST_CASE("test struct")
 TEST_CASE("test Alltype")
 {
 	const char* expected = 
-R"(a = 1
+R"(uch=0x40
+ch=0x40
+a = 1
 b = 1.23456
 c = 1.23
 d = "alltypes's d"

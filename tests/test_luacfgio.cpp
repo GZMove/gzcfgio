@@ -92,7 +92,7 @@ namespace test_luacfgio {
     ////////////////////////////////////////////////////////
     // Test from
     TEST_CASE("fromlua test") {
-        const char* buf = R"(a = 1 b=1.23456 c=1.23 d="alltypes's d" e=0x6a
+        const char* buf = R"(uch = 255 ch = 0x40 a = 1 b=1.23456 c=1.23 d="alltypes's d" e=0x6a
         f={
             ia=2,
             ib=2.34567,
@@ -515,6 +515,8 @@ namespace test_luacfgio {
             auto ret = cfg.GetTo(alltest);
             REQUIRE_MESSAGE(ret == RetCode::OK, " : ", string(rc_to_str(ret)));
 
+            CHECK_EQ(alltest.uch, 255);
+            CHECK_EQ(alltest.ch, 0x40);
             CHECK_EQ(alltest.a, 1);
             CHECK(alltest.b == doctest::Approx(1.23456));
             CHECK(alltest.c == doctest::Approx(1.23));

@@ -55,6 +55,8 @@ namespace test_luacfgio{
 		ec_1,
 	};
 	struct AllTypes {
+		uint8_t uch;
+		char ch;
 		int a;
 		double b;
 		float c;
@@ -90,6 +92,8 @@ namespace test_luacfgio{
 		unordered_multimap<string, int> umm_s;
 
 		bool operator==(const AllTypes& other) const {
+			if (uch != other.uch) return false;
+			if (ch != other.ch) return false;
 			if (a != other.a) return false;
 			if (std::abs(b - other.b) >= 1e-9) return false;
 			if (std::abs(c - other.c) >= 1e-6f) return false;
@@ -160,7 +164,7 @@ namespace test_luacfgio{
 
 	GZCFGIOLUA_DEFINE_BRIDGE(InnerType, ia, ib, ic);
 
-	GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, a, b, c, d, e, f, g, sz, darr, p, t, vec, ec, arr, li, deq, st,
+	GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, uch, ch, a, b, c, d, e, f, g, sz, darr, p, t, vec, ec, arr, li, deq, st,
 		mst, ust, umst, stk, que, pque, flist, m, mm, um, umm, m_s, mm_s, um_s, umm_s)
 
 }
