@@ -58,7 +58,7 @@ namespace test_luacfgio {
 
     TEST_CASE("LoadFile test")
     {
-        const char* buf = "a = 1\n b = 2.0\n --this is a comment\n c = 'string'";
+        const char* buf = "a = 1\n b = 2.0\n --this is a comment\n c = 'string' \nd = a";
         const char* lua_file = "./test.lua";
         ofstream ofs(lua_file);
         ofs.write(buf, strlen(buf));
@@ -66,6 +66,8 @@ namespace test_luacfgio {
 
         auto cfg = gz_cfgio::LuaCfgIo::LoadFile(lua_file);
         CHECK_EQ(cfg.Good(), true);
+        int d = cfg.At("d");
+        CHECK_EQ(d, 1);
         const char* lua_file_err = "./test_err.lua";
         ofstream ofs1(lua_file_err);
         buf = R"(
@@ -507,6 +509,15 @@ namespace test_luacfgio {
             CHECK_EQ(cfg.At("a").GetTo(ii), RetCode::OK);
             CHECK_EQ(ii, 1);
             CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+
+            //const cfg
+            const LuaCfgIo cfg_const = cfg.At("f");
+            InnerType it;
+            CHECK_EQ(cfg_const.GetTo(it), RetCode::OK);
+            CHECK_EQ(it.ia, 2);
+            CHECK(it.ib == doctest::Approx(2.34567));
+            CHECK_EQ(it.ic.iia, 3);
+            CHECK(it.ic.iib == doctest::Approx(3.45678));
         }
         //#alltypes
         SUBCASE("All type test")

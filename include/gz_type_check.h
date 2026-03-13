@@ -10,6 +10,7 @@
 #include "gz_common_macro.h"
 
 namespace gz_cfgio {//namespace begin
+    class LuaCfgIo;
     namespace detail {
 #ifdef __cpp_lib_void_t
         using std::void_t;
@@ -92,15 +93,15 @@ namespace gz_cfgio {//namespace begin
 		template<typename... Args>
 		struct is_std_map_like<std::unordered_multimap<Args...>> : std::true_type {};
 
-        template <typename T, typename LT, typename = void>
+        template <typename T, typename = void>
         struct has_from_lua : std::false_type {};
 
-        template <typename DataT, typename LuaT>
-        struct has_from_lua<DataT, LuaT,
+        template <typename DataT>
+        struct has_from_lua<DataT,
             std::enable_if_t<
                 std::is_same<
                     RetCode,
-                    decltype(from_lua(std::declval<DataT&>(), std::declval<LuaT&>()))
+                    decltype(from_lua(std::declval<DataT&>(), std::declval<const gz_cfgio::LuaCfgIo&>()))
                 >::value,
             void
             >

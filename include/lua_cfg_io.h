@@ -5,6 +5,16 @@
 
 #include "lua_cfg_nomad.h"
 
+//when convert lua value to an integer C++ type value, if the lua value is a number but not an integer, 
+//by default, return type error, instead of converting it to integer by truncation, which is the behavior of lua_tointeger. 
+//This is to avoid some unexpected conversion, for example, when user mistakenly put a float value in config for an integer field, 
+//and the float value can be converted to integer by truncation, which may cause unexpected behavior but no error reported. 
+//With this macro defined to 0, it will try to convert number to integer by truncation when the lua value is a number but not an integer,
+//and return OK if the conversion is successful.
+#ifndef GZCFGIO_STRICT_INTEGER
+#define GZCFGIO_STRICT_INTEGER 1
+#endif
+
 namespace gz_cfgio {
     class LuaCfgIo {
     public:
@@ -24,8 +34,8 @@ namespace gz_cfgio {
 
         void Release() noexcept;
 
-		LuaCfgIo At(int index);
-        LuaCfgIo At(const char* name);
+		LuaCfgIo At(int index) const;
+        LuaCfgIo At(const char* name) const;
         LuaCfgIo operator[](const char* name);
 
         bool Good() const noexcept
@@ -47,11 +57,11 @@ namespace gz_cfgio {
          */
         template <typename T,
             std::enable_if_t<
-            detail::has_from_lua<T, LuaCfgIo>::value,
+            detail::has_from_lua<T>::value,
             bool
             > = true
         >
-        RetCode GetTo(T& data)
+        RetCode GetTo(T& data) const
         {
             if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
 				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
@@ -60,11 +70,11 @@ namespace gz_cfgio {
 
         template <typename T,
             std::enable_if_t<
-            !detail::has_from_lua<T, LuaCfgIo>::value,
+            !detail::has_from_lua<T>::value,
             bool
             > = true
         >
-        RetCode GetTo(T& data)
+        RetCode GetTo(T& data) const
         {
             if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
 				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
@@ -74,7 +84,7 @@ namespace gz_cfgio {
         template <typename T,
             std::enable_if_t < std::is_default_constructible<T>::value, bool> = true
         >
-        auto Get() -> decltype(std::declval<LuaCfgIo>().GetTo(std::declval<T&>()), T())
+        auto Get() const -> decltype(std::declval<LuaCfgIo>().GetTo(std::declval<T&>()), T())
         {
             T data;
             auto ret = GetTo(data);
@@ -84,7 +94,7 @@ namespace gz_cfgio {
         }
 
         template <typename T>
-        operator T()
+        operator T() const
         {
             return Get<T>();
         }
@@ -93,8 +103,8 @@ namespace gz_cfgio {
         LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node);
         LuaCfgIo(RetCode err_code);
 
-        LuaCfgIo AtImpl(const char* name, int stack_index = 0);
-        LuaCfgIo CreateOrphanFromStack(int stack_index);
+        LuaCfgIo AtImpl(const char* name, int stack_index = 0) const;
+        LuaCfgIo CreateOrphanFromStack(int stack_index) const;
 
         template <typename Integer,
             std::enable_if_t<
@@ -102,11 +112,15 @@ namespace gz_cfgio {
                 bool
             > = true
         >
-        RetCode GetInteger(Integer & data)
+        RetCode GetInteger(Integer & data) const
         {
             auto L = lua_nomad_->L();
             auto const stack_index = node_->stack_index;
+            #if GZCFGIO_STRICT_INTEGER
             if (lua_isinteger(L, stack_index))
+            #else
+            if (lua_isnumber(L, stack_index))
+            #endif
             {
                 data = static_cast<Integer>(lua_tointeger(L, stack_index));
                 return RetCode::OK;
@@ -125,7 +139,7 @@ namespace gz_cfgio {
                 bool
             > = true
         > 
-        RetCode GetNumber(Float& data)
+        RetCode GetNumber(Float& data) const
         {
             auto L = lua_nomad_->L();
             auto const stack_index = node_->stack_index;
@@ -141,7 +155,7 @@ namespace gz_cfgio {
         }
 
         template<typename C, typename T, typename A>
-        RetCode GetString(std::basic_string<C, T, A>& data)
+        RetCode GetString(std::basic_string<C, T, A>& data) const
         {
             auto L = lua_nomad_->L();
             //for Number can be trade as string, (lua_isstring return true), identify type by CurrentType() instead of lua_isstring
@@ -168,7 +182,7 @@ namespace gz_cfgio {
          * for string type
          */
         template <typename C, typename T, typename A>
-        RetCode GetToImpl(std::basic_string<C, T, A>& data)
+        RetCode GetToImpl(std::basic_string<C, T, A>& data) const
         {
             return GetString(data);
         }
@@ -182,7 +196,7 @@ namespace gz_cfgio {
                 bool
             > = true
         >
-        RetCode GetToImpl(T& data)
+        RetCode GetToImpl(T& data) const
         {
 			return GetNumber(data);
         }
@@ -197,7 +211,7 @@ namespace gz_cfgio {
                 bool
             > = true
         >
-        RetCode GetToImpl(T& data)
+        RetCode GetToImpl(T& data) const
         {
 			return GetInteger(data);
         }
@@ -211,7 +225,7 @@ namespace gz_cfgio {
                 bool
             > = true
         >
-        RetCode GetToImpl(T& data)
+        RetCode GetToImpl(T& data) const
         {
             switch (type_)
             {
@@ -239,7 +253,7 @@ namespace gz_cfgio {
 		 * for normal C-style array
          */
         template <typename T, size_t N>
-        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<0>)
+        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<0>) const
         {
 			if (type_ == LuaValueType::Table)
             {
@@ -254,7 +268,7 @@ namespace gz_cfgio {
         template <typename T, size_t N,
 			std::enable_if_t<detail::is_character<T>, bool> = true
         >
-        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<1>)
+        RetCode GetToCArray(T(&arr)[N], detail::priority_tag<1>) const
         {
             auto L = lua_nomad_->L();
             if (type_ == LuaValueType::String)
@@ -276,13 +290,13 @@ namespace gz_cfgio {
          * for array
          */
         template <typename T, size_t N>
-        RetCode GetToImpl(T(&arr)[N])
+        RetCode GetToImpl(T(&arr)[N]) const
         {
 			return GetToCArray(arr, detail::priority_tag<1>{});
         }
 
         template <typename T, size_t N>
-        RetCode GetToImpl(std::array<T, N>& arr)
+        RetCode GetToImpl(std::array<T, N>& arr) const
         {
             //return GetArrayInplace(arr, [](size_t) { return N; });
             using namespace std::placeholders;
@@ -293,7 +307,7 @@ namespace gz_cfgio {
          * for std::pair
          */
         template <typename first_type, typename second_type>
-        RetCode GetToImpl(std::pair<first_type, second_type>& p)
+        RetCode GetToImpl(std::pair<first_type, second_type>& p) const
         {
             //GetPair(p);
             using namespace std::placeholders;
@@ -304,7 +318,7 @@ namespace gz_cfgio {
          * for std::tuple
          */
         template <typename... Args>
-        RetCode GetToImpl(std::tuple<Args...>& t)
+        RetCode GetToImpl(std::tuple<Args...>& t) const
         {
             //GetTuple(t);
             using namespace std::placeholders;
@@ -320,7 +334,7 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>)
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>) const
         {
             return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), std::forward<typename C::value_type>(v)); });
         }
@@ -331,7 +345,7 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<1>)
+        RetCode GetToContainerWithInsert(C& c, detail::priority_tag<1>) const
         {
             return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(std::forward<typename C::value_type>(v)); });
         }
@@ -345,7 +359,7 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToImpl(T& c)
+        RetCode GetToImpl(T& c) const
         {
             return GetToContainerWithInsert(c, detail::priority_tag<1>{});
         }
@@ -359,7 +373,7 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToImpl(T& c)
+        RetCode GetToImpl(T& c) const
         {
             return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(std::forward<typename T::value_type>(v)); });
         }
@@ -375,7 +389,7 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToImpl(T& c)
+        RetCode GetToImpl(T& c) const
         {
             auto it = c.end();
             bool it_init = false;
@@ -398,13 +412,13 @@ namespace gz_cfgio {
             bool
             > = true
         >
-        RetCode GetToImpl(T& m)
+        RetCode GetToImpl(T& m) const
         {
             return GetMapContainer(m);
         }
 
         template<typename T, typename DO_FUN, typename OP>
-        RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op)
+        RetCode CommonGetTableFlow(T& data, DO_FUN fill_fun, OP op) const
         {
             RetCode ret;
 
@@ -426,7 +440,7 @@ namespace gz_cfgio {
         }
 
         template<typename ARRAY>
-        RetCode FillArrayInplaceFromTable(ARRAY& arr, std::function<size_t(size_t)> len_fix)
+        RetCode FillArrayInplaceFromTable(ARRAY& arr, std::function<size_t(size_t)> len_fix) const
         {
             auto L = lua_nomad_->L();
             RetCode ret = RetCode::OK;
@@ -453,7 +467,7 @@ namespace gz_cfgio {
          * two formats of table are supported : {<first_value>, <second_value>} {first = <first_value>, second = <second_value>}
          */
         template <typename first_type, typename second_type>
-        RetCode FillPairFromTable(std::pair<first_type, second_type>& p)
+        RetCode FillPairFromTable(std::pair<first_type, second_type>& p) const
         {
             auto L = lua_nomad_->L();
             //check {"first" = ..., "second" = ...} format first
@@ -501,7 +515,7 @@ namespace gz_cfgio {
         }
 
         template <typename T, size_t N>
-        void DoFillTupleElem(T& t, RetCode& ret)
+        void DoFillTupleElem(T& t, RetCode& ret) const
         {
             if (ret != RetCode::OK)
                 return;
@@ -524,13 +538,13 @@ namespace gz_cfgio {
          * for the empty tuple
          */
         template <size_t... Idx>
-        RetCode FillTupleFromTable(std::tuple<>& t, std::index_sequence<Idx...>)
+        RetCode FillTupleFromTable(std::tuple<>& t, std::index_sequence<Idx...>) const
         {
             return RetCode::OK;
         }
 
         template <typename T, size_t... Idx>
-        RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>)
+        RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>) const
         {
             auto L = lua_nomad_->L();
             if (lua_checkstack(L, 2))
@@ -553,7 +567,7 @@ namespace gz_cfgio {
         }
 
         template <typename T, typename OP>
-        RetCode FillSimpleContainerFromTable(T& container, OP op)
+        RetCode FillSimpleContainerFromTable(T& container, OP op) const
         {
             auto L = lua_nomad_->L();
             if (lua_checkstack(L, 2))
@@ -585,14 +599,14 @@ namespace gz_cfgio {
          * for containers with insert/push/insert_after method
          */
         template <typename T, typename OP>
-        RetCode GetSimpleContainer(T& c, OP op)
+        RetCode GetSimpleContainer(T& c, OP op) const
         {
             using namespace std::placeholders;
             return CommonGetTableFlow(c, std::bind(&LuaCfgIo::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
         }
 
         template <typename T>
-        RetCode FillMapFromTable(T& container, detail::priority_tag<0>)
+        RetCode FillMapFromTable(T& container, detail::priority_tag<0>) const
         {
             auto L = lua_nomad_->L();
             if (lua_checkstack(L, 2))
@@ -623,7 +637,7 @@ namespace gz_cfgio {
         template <typename T,
             std::enable_if_t<detail::is_str_key_pair<typename T::value_type>::value, bool> = true
         >
-        RetCode FillMapFromTable(T& container, detail::priority_tag<1>)
+        RetCode FillMapFromTable(T& container, detail::priority_tag<1>) const
         {
             auto lua_native_str_key_format = [this, &container]()->RetCode {
                 auto L = lua_nomad_->L();
@@ -668,7 +682,7 @@ namespace gz_cfgio {
         }
 
         template <typename T>
-        RetCode GetMapContainer(T& c)
+        RetCode GetMapContainer(T& c) const
         {
             using namespace std::placeholders;
             T c_temp;
@@ -679,7 +693,7 @@ namespace gz_cfgio {
         }
 
         template <typename T>
-        RetCode GetToImpl(std::unique_ptr<T>& data)
+        RetCode GetToImpl(std::unique_ptr<T>& data) const
         {
 			data = std::make_unique<T>();
 			return GetTo(*data);
@@ -689,12 +703,12 @@ namespace gz_cfgio {
 		 * get a string from lua number or lua string,
          * the difference between this function and lua_tostring is that this function will not change the type in lua stack
          */
-        std::string LuaValueToString(int stack_index);
+        std::string LuaValueToString(int stack_index) const;
 
     private:
         std::shared_ptr<detail::LuaCfgNomad> lua_nomad_;
         detail::LuaValueNode* node_ = nullptr;
-        RetCode error_code_;
+        mutable RetCode error_code_;
 		LuaValueType type_ = LuaValueType::NONE;
 		//lua_State* L = nullptr; //cache the lua_State pointer
 		//int stack_index_ = 0; //cache the stack index

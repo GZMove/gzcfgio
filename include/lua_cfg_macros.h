@@ -6,15 +6,6 @@
 #include "lua_cfg_io.h"
 #include "lua_serializer.hpp"
 
-namespace gz_cfgio{//namespace begin
-
-    template <typename >
-    struct isLuaCfgIo : std::false_type{};
-
-    template <>
-    struct isLuaCfgIo<LuaCfgIo> : std::true_type{};
-}//namespace gz_cfgio end
-
 #define GZCFGIOLUA_FromLuaFunc(m) \
         ret = cfg.At(#m).GetTo(d.m);      \
         if(ret != gz_cfgio::RetCode::OK)        \
@@ -53,8 +44,7 @@ namespace gz_cfgio{//namespace begin
      * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;} \
+    friend inline gz_cfgio::RetCode from_lua(TYPE& d, const gz_cfgio::LuaCfgIo& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;} \
     GZCFGIOLUA_DEFINE_OUTPUT_FUNC_INTRUSIVE(TYPE, __VA_ARGS__)
 
     /**
@@ -63,8 +53,7 @@ namespace gz_cfgio{//namespace begin
      * same as GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, GZCFGIOLUA_GROUP_STRICT(...))
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;} \
+    inline gz_cfgio::RetCode from_lua(TYPE& d, const gz_cfgio::LuaCfgIo& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK; GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__) return ret;} \
     GZCFGIOLUA_DEFINE_OUTPUT_FUNC(TYPE, __VA_ARGS__)
 
     /**
@@ -73,12 +62,10 @@ namespace gz_cfgio{//namespace begin
      * for the GZCFGIOLUA_GROUP_NONSTRICT group, the assignment errors would be ignored
      */
 #define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP_INTRUSIVE(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> \
-    friend gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
+    friend inline gz_cfgio::RetCode from_lua(TYPE& d, const gz_cfgio::LuaCfgIo& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 
 #define GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(TYPE, ...) \
-    template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> \
-    gz_cfgio::RetCode from_lua(TYPE& d, Cfg& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
+    inline gz_cfgio::RetCode from_lua(TYPE& d, const gz_cfgio::LuaCfgIo& cfg){gz_cfgio::RetCode ret = gz_cfgio::RetCode::OK;  __VA_ARGS__ return ret;}
 
 
 #define GZCFGIO_DEFINE_ENUMSTR(ETYPE, ...) \

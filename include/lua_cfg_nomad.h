@@ -69,8 +69,9 @@ namespace gz_cfgio {
              * @brief Release a LuaValueNode reference
              */
             void Release(LuaValueNode*& node) noexcept;
-			lua_State* const L() noexcept { return L_; }
+			lua_State* const L() const noexcept { return L_; }
 			LuaValueNode* Root() noexcept { return &global_parent_; }
+			const LuaValueNode* Root() const noexcept { return &global_parent_; }
 
             /**
 			 * @brief Get a child node by name (or existed stack_index) from a parent node

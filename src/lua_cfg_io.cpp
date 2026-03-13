@@ -87,7 +87,7 @@ void LuaCfgIo::Release() noexcept
     error_code_ = RetCode::ParamError;
 }
 
-LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index)
+LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index) const
 {
     LuaValueNode* n;
     auto ret = lua_nomad_->GetChild(node_, name, n, stack_index);
@@ -96,12 +96,12 @@ LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index)
     return LuaCfgIo(lua_nomad_, n);
 }
 
-LuaCfgIo LuaCfgIo::At(const char* name)
+LuaCfgIo LuaCfgIo::At(const char* name) const
 {
 	return AtImpl(name);
 }
 
-LuaCfgIo LuaCfgIo::At(int index)
+LuaCfgIo LuaCfgIo::At(int index) const
 {
     return At(std::to_string(index).c_str());
 }
@@ -122,7 +122,7 @@ LuaCfgIo LuaCfgIo::operator[](const char* name)
     }
 }
 
-LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index)
+LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index) const
 {
     assert(lua_nomad_);
     LuaValueNode* n;
@@ -132,7 +132,7 @@ LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index)
     return LuaCfgIo(lua_nomad_, n);
 }
 
-std::string LuaCfgIo::LuaValueToString(int stack_index)
+std::string LuaCfgIo::LuaValueToString(int stack_index) const
 {
     auto L = lua_nomad_->L();
 	auto type = lua_type(L, stack_index);
