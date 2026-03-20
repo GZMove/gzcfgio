@@ -41,7 +41,7 @@ LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* err
 
     if (luaL_loadfilex(pivot->L_, file_path.c_str(), nullptr) != LUA_OK) {
         if (error_info) {
-            *error_info = std::string("Failed to load Lua file: ") + lua_tostring(pivot->L_, -1);
+            *error_info = lua_tostring(pivot->L_, -1);
         }
         delete pivot;
         return nullptr;
@@ -49,7 +49,7 @@ LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* err
 
     if (lua_pcall(pivot->L_, 0, 0, 0) != LUA_OK) {
         if (error_info) {
-            *error_info = std::string("Failed to execute Lua file: ") + lua_tostring(pivot->L_, -1);
+            *error_info = lua_tostring(pivot->L_, -1);
         }
         delete pivot;
         return nullptr;
@@ -66,7 +66,7 @@ LuaCfgNomad* LuaCfgNomad::LoadBuffer(const char* buf, size_t len, std::string* e
 
     if (luaL_loadbuffer(pivot->L_, buf, len, "cfg_lua_buffer") != LUA_OK) {
         if (error_info) {
-            *error_info = std::string("Failed to load Lua buffer: ") + lua_tostring(pivot->L_, -1);
+            *error_info = lua_tostring(pivot->L_, -1);
         }
         delete pivot;
         return nullptr;
@@ -74,7 +74,7 @@ LuaCfgNomad* LuaCfgNomad::LoadBuffer(const char* buf, size_t len, std::string* e
 
     if (lua_pcall(pivot->L_, 0, 0, 0) != LUA_OK) {
         if (error_info) {
-            *error_info = std::string("Failed to execute Lua buffer: ") + lua_tostring(pivot->L_, -1);
+            *error_info = lua_tostring(pivot->L_, -1);
         }
         delete pivot;
         return nullptr;
