@@ -58,6 +58,11 @@ if(NOT _gzcfgio_library)
     message(FATAL_ERROR "gzcfgio: cannot find library under ${_gzcfgio_prefix}")
 endif()
 
+# Legacy-style variables for downstreams that still expect them.
+# Prefer using the imported target `gzcfgio::gzcfgio` in new code.
+set(gzcfgio_INCLUDE_DIRS "${_gzcfgio_prefix}/include/gzcfgio;${_gzcfgio_lua_includes}")
+set(gzcfgio_LIBRARIES "${_gzcfgio_library};${_gzcfgio_lua_link}")
+
 add_library(gzcfgio::gzcfgio UNKNOWN IMPORTED)
 set_target_properties(gzcfgio::gzcfgio PROPERTIES
     IMPORTED_LOCATION "${_gzcfgio_library}"

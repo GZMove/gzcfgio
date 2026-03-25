@@ -107,20 +107,20 @@ include(CMakePackageConfigHelpers)
 set(_gzcfgio_cmake_install_dir "${CMAKE_INSTALL_LIBDIR}/cmake/gzcfgio")
 
 configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gzcfgio-config.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gzcfgioConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgioConfig.cmake"
     INSTALL_DESTINATION "${_gzcfgio_cmake_install_dir}"
 )
 write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config-version.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgioConfigVersion.cmake"
     VERSION "${GZCFGIO_VERSION}"
     COMPATIBILITY SameMajorVersion
 )
 
 install(
     FILES
-        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config.cmake"
-        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config-version.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgioConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgioConfigVersion.cmake"
     DESTINATION "${_gzcfgio_cmake_install_dir}"
 )
 
