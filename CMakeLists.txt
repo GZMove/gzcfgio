@@ -21,7 +21,7 @@ if(NOT EXISTS "${LUA_INCLUDE_DIR}/lua.hpp")
     include(FindPkgConfig)
     # get lua config
     if(PKG_CONFIG_FOUND)
-        pkg_search_module(PKG_LUA lua)
+        pkg_search_module(PKG_LUA lua lua5.4 lua5.3 lua5.2 lua5.1)
         if(PKG_LUA_FOUND)
             set(LUA_INCLUDE_DIR ${PKG_LUA_INCLUDE_DIRS} CACHE PATH "lua include dir" FORCE)
             set(LUA_LIBRARY_DIR ${PKG_LUA_LIBRARY_DIRS} CACHE PATH "lua library dir" FORCE)
