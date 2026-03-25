@@ -1,0 +1,67 @@
+@PACKAGE_INIT@
+
+# gzcfgio links against Lua, so downstream needs Lua's include dirs and link libraries.
+# Help CMake find a non-system Lua (e.g. user-built) when it is installed
+# into a custom prefix. `find_package()`/`find_dependency()` will honor
+# `CMAKE_PREFIX_PATH` and `<PackageName>_ROOT` variables.
+#
+# Common downstream options:
+#   -DCMAKE_PREFIX_PATH=/path/to/lua-prefix
+#   -DLua_ROOT=/path/to/lua-prefix
+#   -DLUA_INCLUDE_DIR=/path/to/lua/include  -DLUA_LIBRARY=/path/to/liblua.so
+list(PREPEND CMAKE_PREFIX_PATH "${PACKAGE_PREFIX_DIR}")
+
+find_package(Lua QUIET)
+if(NOT Lua_FOUND)
+    message(FATAL_ERROR
+        "gzcfgio: Lua was not found. Install a Lua development package, or point CMake to your Lua prefix.\n"
+        "Hints:\n"
+        "  -DCMAKE_PREFIX_PATH=/path/to/lua-prefix\n"
+        "  -DLua_ROOT=/path/to/lua-prefix\n"
+        "  -DLUA_INCLUDE_DIR=/path/to/lua/include -DLUA_LIBRARY=/path/to/liblua.so\n"
+    )
+endif()
+
+set(_gzcfgio_prefix "${PACKAGE_PREFIX_DIR}")
+
+# Normalize FindLua outputs (the variable names vary across CMake versions/distributions).
+if(TARGET Lua::Lua)
+    set(_gzcfgio_lua_link Lua::Lua)
+elseif(DEFINED Lua_LIBRARIES)
+    set(_gzcfgio_lua_link "${Lua_LIBRARIES}")
+elseif(DEFINED LUA_LIBRARIES)
+    set(_gzcfgio_lua_link "${LUA_LIBRARIES}")
+elseif(DEFINED LUA_LIBRARY)
+    set(_gzcfgio_lua_link "${LUA_LIBRARY}")
+else()
+    set(_gzcfgio_lua_link "")
+endif()
+
+if(DEFINED Lua_INCLUDE_DIRS)
+    set(_gzcfgio_lua_includes "${Lua_INCLUDE_DIRS}")
+elseif(DEFINED Lua_INCLUDE_DIR)
+    set(_gzcfgio_lua_includes "${Lua_INCLUDE_DIR}")
+elseif(DEFINED LUA_INCLUDE_DIR)
+    set(_gzcfgio_lua_includes "${LUA_INCLUDE_DIR}")
+else()
+    set(_gzcfgio_lua_includes "")
+endif()
+
+# Locate the installed gzcfgio library inside this package prefix.
+find_library(_gzcfgio_library
+    NAMES gzcfgio
+    PATHS "${_gzcfgio_prefix}/@CMAKE_INSTALL_LIBDIR@" "${_gzcfgio_prefix}/lib"
+    NO_DEFAULT_PATH
+)
+
+if(NOT _gzcfgio_library)
+    message(FATAL_ERROR "gzcfgio: cannot find library under ${_gzcfgio_prefix}")
+endif()
+
+add_library(gzcfgio::gzcfgio UNKNOWN IMPORTED)
+set_target_properties(gzcfgio::gzcfgio PROPERTIES
+    IMPORTED_LOCATION "${_gzcfgio_library}"
+    INTERFACE_INCLUDE_DIRECTORIES "${_gzcfgio_prefix}/include/gzcfgio;${_gzcfgio_lua_includes}"
+    INTERFACE_LINK_LIBRARIES "${_gzcfgio_lua_link}"
+)
+

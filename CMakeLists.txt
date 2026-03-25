@@ -2,14 +2,20 @@ cmake_minimum_required(VERSION 3.14)
 
 project(gzcfgio LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
+set(GZCFGIO_VERSION "0.1.0" CACHE STRING "gzcfgio version for CMake package config")
 if(NOT DEFINED LUA_INCLUDE_DIR)
     # Create empty cache variables to facilitate user's setting after the package search failure
     set(LUA_INCLUDE_DIR "" CACHE PATH "lua include dir")
     set(LUA_LIBRARY_DIR "" CACHE PATH "lua library dir")
     set(LUA_LIBRARY "" CACHE STRING "lua library which should be linked")
+else()
+    get_filename_component(LUA_INCLUDE_DIR "${LUA_INCLUDE_DIR}" ABSOLUTE)
+    get_filename_component(LUA_LIBRARY_DIR "${LUA_LIBRARY_DIR}" ABSOLUTE)
 endif()
 
-if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
+if(NOT EXISTS "${LUA_INCLUDE_DIR}/lua.hpp")
     message(STATUS "Lua include directory not found, try pkg search")
     # find dependent libs
     include(FindPkgConfig)
@@ -64,6 +70,7 @@ set(HEADERS
     "include/lua_serializer.hpp"
     "include/lua_cfg_nomad.h"
     "include/lua_cfg_io.h"
+    "include/lua_cfg_macros.h"
 )
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -88,7 +95,34 @@ endif()
 
 # installation rules
 install(FILES ${HEADERS} DESTINATION include/gzcfgio)
-install(TARGETS ${GZCFGIO_LIB_NAME} LIBRARY DESTINATION "lib")
+install(
+    TARGETS ${GZCFGIO_LIB_NAME}
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
+
+# CMake package config (for `find_package(gzcfgio)`)
+include(CMakePackageConfigHelpers)
+set(_gzcfgio_cmake_install_dir "${CMAKE_INSTALL_LIBDIR}/cmake/gzcfgio")
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gzcfgio-config.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config.cmake"
+    INSTALL_DESTINATION "${_gzcfgio_cmake_install_dir}"
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config-version.cmake"
+    VERSION "${GZCFGIO_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+
+install(
+    FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/gzcfgio-config-version.cmake"
+    DESTINATION "${_gzcfgio_cmake_install_dir}"
+)
 
 #build test when this is the main project
 if(MAIN_PROJECT)

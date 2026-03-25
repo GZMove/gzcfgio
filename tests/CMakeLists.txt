@@ -8,8 +8,11 @@ set(TESTS_SRC
 )
 
 add_executable(test_cfg_lua ${TESTS_SRC})
-target_include_directories(test_cfg_lua PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/doctest)
-target_link_libraries(test_cfg_lua PUBLIC ${GZCFGIO_LIB_NAME} gz_cfgio_common_features lua_depend_in)
+target_include_directories(test_cfg_lua PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/doctest)
+target_link_libraries(test_cfg_lua PRIVATE ${GZCFGIO_LIB_NAME} gz_cfgio_common_features lua_depend_in)
+if(BUILD_SHARED_LIBS)
+    target_link_libraries(test_cfg_lua PRIVATE dl)
+endif()
 # Only copy on Windows when building shared libraries
 if(WIN32 AND BUILD_SHARED_LIBS)
 # Ensure the shared library is available next to the test executable at runtime
