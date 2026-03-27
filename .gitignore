@@ -1,4 +1,7 @@
 .vs
+.cache
+.vscode
 out
 build
 CMakeSettings.json
+compile_commands.json

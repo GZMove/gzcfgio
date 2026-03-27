@@ -33,7 +33,7 @@ LuaCfgIo::LuaCfgIo(LuaCfgIo&& other) noexcept
 	//, stack_index_(other.stack_index_)
 {
     other.type_ = LuaValueType::NONE;
-    other.error_code_ = RetCode::ParamError;
+    other.error_code_ = RetCode::Invalid;
 }
 
 LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other) noexcept
@@ -46,14 +46,14 @@ LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other) noexcept
 	//L = other.L;
 	//stack_index_ = other.stack_index_;
     other.type_ = LuaValueType::NONE;
-    other.error_code_ = RetCode::ParamError;
+    other.error_code_ = RetCode::Invalid;
     return *this;
 }
 
 LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node)
     : lua_nomad_(p)
     , node_(node)
-    , error_code_(RetCode::ParamError)
+    , error_code_(RetCode::Invalid)
 	//, L(p ? p->L() : nullptr)
 	//, stack_index_(node_ ? node_->stack_index : 0)
 {
@@ -84,7 +84,7 @@ void LuaCfgIo::Release() noexcept
         lua_nomad_->Release(node_);
         lua_nomad_.reset();
     }
-    error_code_ = RetCode::ParamError;
+    error_code_ = RetCode::Invalid;
 }
 
 LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index) const

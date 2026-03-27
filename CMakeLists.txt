@@ -3,6 +3,16 @@ cmake_minimum_required(VERSION 3.14)
 project(gzcfgio LANGUAGES CXX)
 
 include(GNUInstallDirs)
+option(
+    GZCFGIO_INSTALL_SO_WITH_X
+    "Keep execute bits on installed shared libraries (.so)"
+    ON
+)
+if(GZCFGIO_INSTALL_SO_WITH_X)
+    set(CMAKE_INSTALL_SO_NO_EXE OFF)
+else()
+    set(CMAKE_INSTALL_SO_NO_EXE ON)
+endif()
 
 set(GZCFGIO_VERSION "0.1.0" CACHE STRING "gzcfgio version for CMake package config")
 if(NOT DEFINED LUA_INCLUDE_DIR)

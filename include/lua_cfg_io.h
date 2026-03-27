@@ -22,6 +22,7 @@ namespace gz_cfgio {
         static LuaCfgIo LoadFile(const std::string& file_path, std::string *error_info = nullptr);
         static LuaCfgIo LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr);
 
+        LuaCfgIo() = default;
 		LuaCfgIo(const LuaCfgIo& other) = delete;
         LuaCfgIo(LuaCfgIo&& other) noexcept;
         LuaCfgIo& operator=(const LuaCfgIo& other) = delete;
@@ -708,7 +709,7 @@ namespace gz_cfgio {
     private:
         std::shared_ptr<detail::LuaCfgNomad> lua_nomad_;
         detail::LuaValueNode* node_ = nullptr;
-        mutable RetCode error_code_;
+        mutable RetCode error_code_ = RetCode::Invalid;
 		LuaValueType type_ = LuaValueType::NONE;
 		//lua_State* L = nullptr; //cache the lua_State pointer
 		//int stack_index_ = 0; //cache the stack index
