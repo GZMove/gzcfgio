@@ -46,6 +46,7 @@ endif()
 
 option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 option(BUILD_STATIC_LIBS "Build static libraries" OFF)
+option(GZCFGIO_DEBUG "Build with debug symbols" OFF)
 
 add_library(lua_depend_in INTERFACE)
 target_include_directories(lua_depend_in INTERFACE ${LUA_INCLUDE_DIR})
@@ -90,6 +91,14 @@ target_include_directories(gzcfgio_obj PUBLIC ${LUA_INCLUDE_DIR} PUBLIC "${CMAKE
 #target_compile_features(gzcfgio_obj PRIVATE c_position_independent_code cxx_position_independent_code)
 if(MSVC)
     target_compile_definitions(gzcfgio_obj PRIVATE GZ_LIBRARY_EXPORTS)
+endif()
+if(GZCFGIO_DEBUG)
+    if(MSVC)
+        target_compile_options(gzcfgio_obj PRIVATE /Zi)
+    else()
+        target_compile_options(gzcfgio_obj PRIVATE -g)
+    endif()
+    target_compile_definitions(gzcfgio_obj PRIVATE DEBUG=1)
 endif()
 
 if(BUILD_SHARED_LIBS)

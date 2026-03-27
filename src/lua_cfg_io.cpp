@@ -89,6 +89,8 @@ void LuaCfgIo::Release() noexcept
 
 LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index) const
 {
+    if(!Good())
+        return LuaCfgIo(error_code_);
     LuaValueNode* n;
     auto ret = lua_nomad_->GetChild(node_, name, n, stack_index);
     if (ret != RetCode::OK)
