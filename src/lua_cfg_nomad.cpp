@@ -1,4 +1,5 @@
 #include "lua_cfg_nomad.h"
+#include "lua_cfg_misc.h"
 
 using namespace gz_cfgio;
 using namespace gz_cfgio::detail;
@@ -33,11 +34,53 @@ LuaCfgNomad* LuaCfgNomad::Create(std::string* error_info)
     return pivot;
 }
 
+bool LuaCfgNomad::PrependScriptDirToPackagePath(const std::string& file_path, std::string* error_info)
+{
+    std::string dir = get_parent_dir(file_path);
+
+    for (char& c : dir) {
+        if (c == '\\') {
+            c = '/';
+        }
+    }
+
+    if (!dir.empty() && dir.back() != '/') {
+        dir.push_back('/');
+    }
+
+    const std::string local_patterns = dir + "?.lua;" + dir + "?/init.lua;";
+
+    lua_getglobal(L_, "package");
+    if (!lua_istable(L_, -1)) {
+        lua_pop(L_, 1);
+        if (error_info) {
+            *error_info = "Lua global 'package' is not a table";
+        }
+        return false;
+    }
+
+    lua_getfield(L_, -1, "path");
+    const char* old_path_ptr = lua_tostring(L_, -1);
+    const std::string old_path = old_path_ptr ? old_path_ptr : "";
+    lua_pop(L_, 1); // pop old package.path value
+
+    const std::string new_path = local_patterns + old_path;
+    lua_pushlstring(L_, new_path.c_str(), new_path.size());
+    lua_setfield(L_, -2, "path");
+    lua_pop(L_, 1); // pop package table
+    return true;
+}
+
 LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* error_info)
 {
     auto pivot = Create(error_info);
     if (!pivot)
         return nullptr;
+
+    if (!pivot->PrependScriptDirToPackagePath(file_path, error_info)) {
+        delete pivot;
+        return nullptr;
+    }
 
     if (luaL_loadfilex(pivot->L_, file_path.c_str(), nullptr) != LUA_OK) {
         if (error_info) {
@@ -89,7 +132,7 @@ LuaCfgNomad::LuaCfgNomad(lua_State* L) noexcept
 {
 }
 
-LuaCfgNomad::~LuaCfgNomad()
+LuaCfgNomad::~LuaCfgNomad() noexcept
 {
     if (L_) {
         lua_close(L_);

@@ -7,6 +7,7 @@ class LuaCfgIoTestHelper;
 #include "doctest.h"
 
 #include <fstream>
+#include <sstream>
 
 class LuaCfgIoTestHelper {
 public:
@@ -89,6 +90,135 @@ namespace test_luacfgio {
         CHECK_EQ(cfg.Good(), true);
         CHECK_EQ(cfg.At("aaa").ErrorCode(), RetCode::NotFound);
         //TODO insert sth.
+    }
+
+    TEST_CASE("OutputLuaValue test")
+    {
+        const char* buf = R"(
+            i = 123
+            b = true
+            s = "hello"
+            t = {1, 2, {3, 4}}
+            named = {foo = 1}
+        )";
+
+        auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+        REQUIRE_EQ(cfg.Good(), true);
+
+        SUBCASE("simple values")
+        {
+            std::ostringstream os;
+            cfg.At("i").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "123");
+
+            os.str("");
+            os.clear();
+            cfg.At("b").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "true");
+
+            os.str("");
+            os.clear();
+            cfg.At("s").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "\"hello\"");
+
+            os.str("");
+            os.clear();
+            cfg.At("missing").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "nil");
+        }
+
+        SUBCASE("compact table output")
+        {
+            std::ostringstream os;
+            cfg.At("t").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "{[1] = 1, [2] = 2, [3] = {[1] = 3, [2] = 4}}");
+
+            os.str("");
+            os.clear();
+            cfg.At("named").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "{foo = 1}");
+        }
+
+        SUBCASE("indented table output")
+        {
+            std::ostringstream os;
+            cfg.At("t").OutputLuaValue(os, "  ");
+            CHECK_EQ(
+                os.str(),
+                "{\n"
+                "  [1] = 1,\n"
+                "  [2] = 2,\n"
+                "  [3] = {\n"
+                "    [1] = 3,\n"
+                "    [2] = 4\n"
+                "  }\n"
+                "}"
+            );
+
+            os.str("");
+            os.clear();
+            cfg.At("named").OutputLuaValue(os, "  ");
+            CHECK_EQ(
+                os.str(),
+                "{\n"
+                "  foo = 1\n"
+                "}"
+            );
+        }
+
+        SUBCASE("string escaping output")
+        {
+            const char* esc_buf = R"(
+                esc = "line1\nline2\t\"q\"\\end\r"
+                ctrl = "A" .. string.char(1) .. "B"
+            )";
+            auto esc_cfg = LuaCfgIo::LoadBuffer(esc_buf, strlen(esc_buf));
+            REQUIRE_EQ(esc_cfg.Good(), true);
+
+            std::ostringstream os;
+            esc_cfg.At("esc").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "\"line1\\nline2\\t\\\"q\\\"\\\\end\\r\"");
+
+            os.str("");
+            os.clear();
+            esc_cfg.At("ctrl").OutputLuaValue(os);
+            CHECK_EQ(os.str(), "\"A\\x01B\"");
+        }
+    }
+
+    TEST_CASE("lua_cfg_misc helpers test")
+    {
+        SUBCASE("get_parent_dir")
+        {
+            CHECK_EQ(detail::get_parent_dir("config.lua"), ".");
+            CHECK_EQ(detail::get_parent_dir("/a/b/config.lua"), "/a/b");
+            CHECK_EQ(detail::get_parent_dir("/config.lua"), "/");
+            CHECK_EQ(detail::get_parent_dir("C:\\foo\\bar\\cfg.lua"), "C:\\foo\\bar");
+        }
+
+        SUBCASE("is_lua_identifier")
+        {
+            CHECK_EQ(detail::is_lua_identifier("abc", 3), true);
+            CHECK_EQ(detail::is_lua_identifier("_name9", 6), true);
+            CHECK_EQ(detail::is_lua_identifier("9abc", 4), false);
+            CHECK_EQ(detail::is_lua_identifier("a-b", 3), false);
+            CHECK_EQ(detail::is_lua_identifier("", 0), false);
+            CHECK_EQ(detail::is_lua_identifier(nullptr, 0), false);
+        }
+
+        SUBCASE("output_lua_string")
+        {
+            std::ostringstream os;
+            const char src[] = {'A', '\n', '\t', '\"', '\\', '\r', 0x01, 'B'};
+            detail::output_lua_string(os, src, sizeof(src));
+            CHECK_EQ(os.str(), "\"A\\n\\t\\\"\\\\\\r\\x01B\"");
+
+            os.str("");
+            os.clear();
+            const char with_zero[] = {'x', '\0', 'y'};
+            detail::output_lua_string(os, with_zero, sizeof(with_zero));
+            CHECK_EQ(os.str(), "\"x\\x00y\"");
+        }
     }
 
     ////////////////////////////////////////////////////////

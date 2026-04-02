@@ -71,6 +71,7 @@ set(GZCFGIO_LIB_NAME gzcfgio)
 set(SOURCES
     "src/lua_cfg_nomad.cpp"
     "src/lua_cfg_io.cpp"
+    "src/lua_cfg_misc.cpp"
 )
 
 #headers
@@ -82,6 +83,7 @@ set(HEADERS
     "include/lua_cfg_nomad.h"
     "include/lua_cfg_io.h"
     "include/lua_cfg_macros.h"
+    "include/lua_cfg_misc.h"
 )
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)

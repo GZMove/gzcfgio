@@ -3,6 +3,7 @@
 #include <ostream>
 
 #include "gz_type_check.h"
+#include "lua_cfg_misc.h"
 
 namespace gz_cfgio {
 	enum {
@@ -397,7 +398,7 @@ namespace gz_cfgio {
 		const char* str_temp = nullptr;
         if(enum_map(const_cast<std::remove_cv_t<E_TYPE> &>(data), str_temp, EnumStrQuery::Enum2Str) == RetCode::OK)
 		{
-			os << "\"" << str_temp << "\"";
+			detail::output_lua_string(os, str_temp, strlen(str_temp));
 			return os;
 		}
 		return output_enum(os, data, detail::priority_tag<0>{});
@@ -420,7 +421,7 @@ namespace gz_cfgio {
 		std::enable_if_t<detail::is_std_string<T>::value, bool> = true
 	>
 	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
-		os << "\"" << output.content << "\"";
+		detail::output_lua_string(os, output.content.c_str(), output.content.size());
 		return os;
 	}
 
@@ -460,7 +461,7 @@ namespace gz_cfgio {
 		std::enable_if_t<detail::is_character<T>, bool> = true
 	>
 	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<T[N]>& output) {
-		os << "\"" << output.content << "\"";
+		detail::output_lua_string(os, output.content, strlen(output.content));
 		return os;
 	}
 
@@ -471,7 +472,7 @@ namespace gz_cfgio {
 		std::enable_if_t<detail::is_character<T>, bool> = true
 	>
 	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<const T*>& output) {
-		os << "\"" << output.content << "\"";
+		detail::output_lua_string(os, output.content, strlen(output.content));
 		return os;
 	}
 

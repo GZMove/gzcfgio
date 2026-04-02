@@ -2,8 +2,10 @@
 
 #include <memory>
 #include <cstring>
+#include <functional>
 
 #include "lua_cfg_nomad.h"
+#include "gz_type_check.h"
 
 //when convert lua value to an integer C++ type value, if the lua value is a number but not an integer, 
 //by default, return type error, instead of converting it to integer by truncation, which is the behavior of lua_tointeger. 
@@ -98,6 +100,18 @@ namespace gz_cfgio {
         operator T() const
         {
             return Get<T>();
+        }
+
+        template <typename OStream>
+        void OutputLuaValue(OStream& os, const char* indent_unit = nullptr) const
+        {
+            if (!Good() || lua_nomad_ == nullptr || node_ == nullptr)
+            {
+                os << "nil";
+                return;
+            }
+        
+            lua_nomad_->OutputLuaValue(os, node_, indent_unit);
         }
 
     private:
