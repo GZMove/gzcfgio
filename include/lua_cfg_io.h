@@ -564,18 +564,18 @@ namespace gz_cfgio {
             auto L = lua_nomad_->L();
             if (lua_checkstack(L, 2))
             {
-                T t_temp;
+                //T t_temp;
 				int stack_top_backup = lua_gettop(L);
                 lua_pushnil(L);  // first key
                 LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
                 //auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
                 RetCode ret = RetCode::OK;
-                auto dummy = { 0, (DoFillTupleElem<T, Idx>(t_temp, ret), 0) ... };
+                auto dummy = { 0, (DoFillTupleElem<T, Idx>(t, ret), 0) ... };
                 key_keeper.Release();
 				lua_settop(L, stack_top_backup);//pop all the keys and values
                 if (ret != RetCode::OK)
                     return ret;
-                t = std::move(t_temp);
+                //t = std::move(t_temp);
                 return RetCode::OK;
             }
             return RetCode::BadAlloc;
@@ -587,7 +587,8 @@ namespace gz_cfgio {
             auto L = lua_nomad_->L();
             if (lua_checkstack(L, 2))
             {
-                T c_temp;
+                //T c_temp;
+                container = T{};
 				auto const stack_index = node_->stack_index;
                 lua_pushnil(L);  // first key
                 LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
@@ -602,9 +603,9 @@ namespace gz_cfgio {
                         return ret;
                     }
 					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-                    op(c_temp, std::move(val));
+                    op(container, std::move(val));
                 }
-                container = std::move(c_temp);
+                //container = std::move(c_temp);
                 return RetCode::OK;
             }
             return RetCode::BadAlloc;
