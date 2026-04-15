@@ -37,9 +37,35 @@ namespace gz_cfgio {
 
         void Release() noexcept;
 
-		LuaCfgIo At(int index) const;
-        LuaCfgIo At(const char* name) const;
-        LuaCfgIo operator[](const char* name);
+        /**
+         * @brief Get a node by path from the current node, the path is a string whose syntax structure is similar to the way Lua accesses table members
+         * for example :
+         * @code{.lua}
+         * global_var = {a = {b = {[1] = {["2a"] = "value"}}}, b = "value2"}
+         * @endcode
+         * @code {.cpp}
+         * const char* buf = R"(
+         * global_var = {a = {b = {[1] = {["2a"] = "value"}}}}
+         * )";
+         * size_t len = strlen(buf);
+         * LuaCfgIo cfg = LuaCfgIo::LoadBuffer(buf, len);
+         * LuaCfgIo a = cfg.At("global_var").At("a");
+         * //Suppose the current node(which is the caller LuaCfgIo object) is `a`, if you want get the node "value", 
+         * //you could use AtPath(".b[1]['2a']") or AtPath(".b[1].\"2a\"") or AtPath("['b'][1]['2a']")
+         * auto value_node = a.AtPath(".b[1]['2a']");
+         * //one can also get the node "value2" by using AtPath("global_var.b"), If the path does not start with '.' or '[', it will start addressing from the global variable.
+         * auto value2_node = cfg.AtPath("global_var.b");
+         * @endcode
+         * if the key in the Lua code is a integer, it can be represented as a decimal number, a hexadecimal number, or a scientific notation number.
+         * but float key is not supported, because of the precision issue.
+         * @param path the path of the child node, which is very similar to the way Lua accesses table members
+         * @return the child node
+         */
+        LuaCfgIo AtPath(const std::string& path) const;
+		LuaCfgIo At(int64_t index) const;
+        LuaCfgIo At(const std::string& name) const;
+        LuaCfgIo operator[](const std::string& name);
+        LuaCfgIo operator[](int index);
 
         bool Good() const noexcept
         {
@@ -118,7 +144,7 @@ namespace gz_cfgio {
         LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node);
         LuaCfgIo(RetCode err_code);
 
-        LuaCfgIo AtImpl(const char* name, int stack_index = 0) const;
+        LuaCfgIo AtImpl(const detail::LuaKey& key, int stack_index = 0) const;
         LuaCfgIo CreateOrphanFromStack(int stack_index) const;
 
         template <typename Integer,

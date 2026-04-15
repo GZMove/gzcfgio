@@ -92,6 +92,110 @@ namespace test_luacfgio {
         //TODO insert sth.
     }
 
+    TEST_CASE("AtPath test")
+    {
+        const char* buf = R"(
+            global_var = {
+                a = {
+                    b = {
+                        [1] = { ["2a"] = "value", ["sp key"] = "space-value" },
+                    }
+                },
+                b = "value2"
+            }
+            number_fmt_table = {
+                [0x10] = { kind = "hex", value = 16 },
+                [1e2] = { kind = "sci", value = 100 },
+                [-2] = { tag = "neg-two" }
+            }
+            strange_key = {
+                ["k.v"] = { ["q\"uote"] = 7 }
+            }
+        )";
+
+        auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+        REQUIRE_EQ(cfg.Good(), true);
+
+        SUBCASE("relative and global addressing")
+        {
+            auto a = cfg.At("global_var").At("a");
+            REQUIRE_EQ(a.Good(), true);
+
+            string value;
+            CHECK_EQ(a.AtPath(".b[1]['2a']").GetTo(value), RetCode::OK);
+            CHECK_EQ(value, "value");
+
+            CHECK_EQ(a.AtPath("['b'][1][\"sp key\"]").GetTo(value), RetCode::OK);
+            CHECK_EQ(value, "space-value");
+
+            string value2;
+            CHECK_EQ(a.AtPath("global_var.b").GetTo(value2), RetCode::OK);
+            CHECK_EQ(value2, "value2");
+
+            // Path begins with '[' means relative to current node.
+            CHECK_EQ(cfg.AtPath("['global_var']['a']['b'][1]['2a']").GetTo(value), RetCode::OK);
+            CHECK_EQ(value, "value");
+        }
+
+        SUBCASE("numeric key formats")
+        {
+            int v = 0;
+            CHECK_EQ(cfg.AtPath("number_fmt_table[0x10].value").GetTo(v), RetCode::OK);
+            CHECK_EQ(v, 16);
+
+            string kind;
+            CHECK_EQ(cfg.AtPath("number_fmt_table[0x10].kind").GetTo(kind), RetCode::OK);
+            CHECK_EQ(kind, "hex");
+
+            CHECK_EQ(cfg.AtPath("number_fmt_table[1e2].value").GetTo(v), RetCode::OK);
+            CHECK_EQ(v, 100);
+
+            string tag;
+            CHECK_EQ(cfg.AtPath("number_fmt_table[-2].tag").GetTo(tag), RetCode::OK);
+            CHECK_EQ(tag, "neg-two");
+        }
+
+        SUBCASE("quoted keys and escaping")
+        {
+            int q = 0;
+            CHECK_EQ(cfg.AtPath("strange_key['k.v'][\"q\\\"uote\"]").GetTo(q), RetCode::OK);
+            CHECK_EQ(q, 7);
+        }
+
+        SUBCASE("not found and error propagation")
+        {
+            CHECK_EQ(cfg.AtPath("global_var.a.b[2]").ErrorCode(), RetCode::NotFound);
+            CHECK_EQ(cfg.AtPath("missing.any").ErrorCode(), RetCode::NotFound);
+
+            auto invalid_root = cfg.At("missing");
+            CHECK_EQ(invalid_root.Good(), false);
+            CHECK_EQ(invalid_root.AtPath(".x").ErrorCode(), RetCode::NotFound);
+        }
+
+        SUBCASE("invalid path syntax")
+        {
+            CHECK_EQ(cfg.AtPath("").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath(".").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var..b").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var.a.b[1e-2]").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var.a.b[]").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var.a.b[abc]").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var.a.b[1").ErrorCode(), RetCode::ParamError);
+            CHECK_EQ(cfg.AtPath("global_var.a.b[1]['2a'").ErrorCode(), RetCode::ParamError);
+        }
+
+        SUBCASE("stack remains balanced")
+        {
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+            {
+                auto node = cfg.AtPath("global_var.a.b[1]['2a']");
+                REQUIRE_EQ(node.Good(), true);
+                CHECK_GT(LuaCfgIoTestHelper(node).StackTop(), 0);
+            }
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+        }
+    }
+
     TEST_CASE("OutputLuaValue test")
     {
         const char* buf = R"(

@@ -3,7 +3,9 @@
 #include <set>
 #include <map>
 #include <stack>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <lua.hpp>
 
 #include "gz_enum_def.h"
@@ -15,10 +17,127 @@ namespace gz_cfgio {
         struct LuaValueNode;
         class LuaCfgNomad;
 
+        class LuaKey{
+        public:
+            LuaKey(int64_t key_value)
+                : key_type_(KeyType::Integer)
+            {
+                key_.integer_key = key_value;
+            }
+
+            LuaKey(const char* key_value)
+                : key_type_(KeyType::String)
+            {
+                new (&key_.string_key) std::string(key_value);
+            }
+
+            LuaKey(const std::string& key_value)
+                : key_type_(KeyType::String)
+            {
+                new (&key_.string_key) std::string(key_value);
+            }
+
+            LuaKey(const LuaKey& other)
+                : key_type_(other.key_type_)
+            {
+                if (key_type_ == KeyType::Integer)
+                    key_.integer_key = other.key_.integer_key;
+                else
+                    new (&key_.string_key) std::string(other.key_.string_key);
+            }
+
+            LuaKey(LuaKey&& other) noexcept
+                : key_type_(other.key_type_)
+            {
+                if (key_type_ == KeyType::Integer)
+                    key_.integer_key = other.key_.integer_key;
+                else
+                    new (&key_.string_key) std::string(std::move(other.key_.string_key));
+            }
+
+            LuaKey& operator=(const LuaKey& other)
+            {
+                if (this == &other)
+                    return *this;
+
+                this->~LuaKey();
+                key_type_ = other.key_type_;
+                if (key_type_ == KeyType::Integer)
+                    key_.integer_key = other.key_.integer_key;
+                else
+                    new (&key_.string_key) std::string(other.key_.string_key);
+
+                return *this;
+            }
+
+            LuaKey& operator=(LuaKey&& other) noexcept
+            {
+                if (this == &other)
+                    return *this;
+
+                this->~LuaKey();
+                key_type_ = other.key_type_;
+                if (key_type_ == KeyType::Integer)
+                    key_.integer_key = other.key_.integer_key;
+                else
+                    new (&key_.string_key) std::string(std::move(other.key_.string_key));
+
+                return *this;
+            }
+
+            ~LuaKey()
+            {
+                if (key_type_ == KeyType::String)
+                    key_.string_key.~basic_string();
+            }
+
+            bool operator<(const LuaKey& other) const
+            {
+                if (key_type_ != other.key_type_)
+                    return key_type_ < other.key_type_;
+
+                if (key_type_ == KeyType::Integer)
+                    return key_.integer_key < other.key_.integer_key;
+
+                return key_.string_key < other.key_.string_key;
+            }
+
+            bool operator==(const LuaKey& other) const
+            {
+                if (key_type_ != other.key_type_)
+                    return false;
+
+                if (key_type_ == KeyType::Integer)
+                    return key_.integer_key == other.key_.integer_key;
+
+                return key_.string_key == other.key_.string_key;
+            }
+
+            bool IsInteger() const { return key_type_ == KeyType::Integer; }
+            bool IsString() const { return key_type_ == KeyType::String; }
+            int64_t IntegerValue() const { return key_.integer_key; }
+            const std::string& StringValue() const { return key_.string_key; }
+        private:
+            enum class KeyType : uint8_t {
+                Integer,
+                //do not support number key, because of the precision issue
+                //Number,
+                String
+            };
+
+            union KeyStorage{
+                int64_t integer_key;
+                std::string string_key;
+                KeyStorage() {}
+                ~KeyStorage() {}
+            } key_;
+            KeyType key_type_;
+        };
+
         struct LuaValueNode {
             int stack_index = 0; //index in lua stack
             int ref_count = 0; //reference count
-            std::map<std::string, LuaValueNode*> children;
+            std::map<LuaKey, LuaValueNode*> children;
             //int type;
 
             // Constructor
@@ -35,8 +154,8 @@ namespace gz_cfgio {
 			}
         private:
 			LuaValueNode* parent = nullptr;
-			std::map<std::string, LuaValueNode*>::iterator self_iter;
-            void SetParentInfo(LuaValueNode* p, std::map<std::string, LuaValueNode*>::iterator iter)
+			std::map<LuaKey, LuaValueNode*>::iterator self_iter;
+            void SetParentInfo(LuaValueNode* p, std::map<LuaKey, LuaValueNode*>::iterator iter)
             {
                 parent = p;
                 self_iter = iter;
@@ -76,16 +195,16 @@ namespace gz_cfgio {
             /**
 			 * @brief Get a child node by name (or existed stack_index) from a parent node
 			 * @param parent the parent node
-			 * @param name the key (integer key will be convert to string) of the child node
+			 * @param key the key of the child node
 			 * @param [out] child the child node pointer, which will be set to nullptr if any error happens
 			 * @param stack_index the stack index in lua stack, if it's greater than 0, the function will use the specified stack node as the child's value,
 			 *                    try to get the node from the stack index instead of from the parent node, otherwise, this parameter will be ignored.
 			 *                    ensure the value in stack_index is newly pushed to lua stack and is not released yet.
              */
-            RetCode GetChild(LuaValueNode* parent, const char* name, LuaValueNode*& child, int stack_index = 0);
+            RetCode GetChild(LuaValueNode* parent, const LuaKey& key, LuaValueNode*& child, int stack_index = 0);
             RetCode CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack_index);
 
-            RetCode NewKey(const char* name, LuaValueNode*& n);
+            RetCode NewKey(const std::string& name, LuaValueNode*& n);
 
             template <typename OStream>
             void OutputLuaValue(OStream& os, LuaValueNode* node, const char* indent_unit = nullptr) const

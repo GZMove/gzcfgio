@@ -1,10 +1,143 @@
 #include <assert.h>
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
+#include <cmath>
+#include <limits>
 
 #include "lua_cfg_io.h"
 
 using namespace std;
 using namespace gz_cfgio;
 using namespace gz_cfgio::detail;
+
+namespace {
+bool is_path_separator(char ch)
+{
+    return ch == '.' || ch == '[' || ch == ']';
+}
+
+void skip_spaces(const std::string& path, size_t& pos)
+{
+    while (pos < path.size() && std::isspace(static_cast<unsigned char>(path[pos])))
+        ++pos;
+}
+
+bool parse_quoted_string(const std::string& path, size_t& pos, detail::LuaKey& out)
+{
+    if (pos >= path.size())
+        return false;
+
+    const char quote = path[pos];
+    /*
+    if (quote != '"' && quote != '\'')
+        return false;
+        */
+
+    ++pos;
+    std::string out_str;
+    while (pos < path.size())
+    {
+        if (path[pos] == '\\')
+        {
+            ++pos;
+            if (pos >= path.size())
+            {
+                return false;
+            }
+            out_str.push_back(path[pos]);
+            ++pos;
+            continue;
+        }
+
+        if (path[pos] == quote)
+        {
+            ++pos;
+            out = LuaKey(std::move(out_str));
+            return true;
+        }
+
+        out_str.push_back(path[pos]);
+        ++pos;
+    }
+
+    return false;
+}
+
+bool parse_unquoted_token(const std::string& path, size_t& pos, detail::LuaKey& out)
+{
+    const size_t begin = pos;
+    while (pos < path.size() && !is_path_separator(path[pos]))
+    {
+        ++pos;
+    }
+
+    if (pos == begin)
+    {
+        return false;
+    }
+
+    out = LuaKey(path.substr(begin, pos - begin));
+    return true;
+}
+
+bool parse_bracket_token(const std::string& path, size_t& pos, detail::LuaKey& out)
+{
+    if (pos >= path.size() || path[pos] != '[')
+    {
+        return false;
+    }
+
+    ++pos;
+    skip_spaces(path, pos);
+    if (pos >= path.size())
+    {
+        return false;
+    }
+
+    if (path[pos] == '"' || path[pos] == '\'')
+    {
+        if (!parse_quoted_string(path, pos, out))
+            return false;
+    }
+    else
+    {
+        const size_t begin = pos;
+        char* end = nullptr;
+        errno = 0;
+        int64_t value = strtoll(path.c_str() + begin, &end, 0);
+        //strtoll failed
+        if(end == path.c_str() + begin || errno != 0)
+            return false;
+        //there's no ']' after the number
+        if(end - path.c_str() >= path.size())
+            return false;
+
+        //if scientific notation
+        if(*end == 'e' || *end == 'E')
+        {
+            double double_value = strtod(path.c_str() + begin, &end);
+            if(end == path.c_str() + begin || errno != 0)
+                return false;
+            if(double_value < static_cast<double>(std::numeric_limits<int64_t>::min()) || double_value > static_cast<double>(std::numeric_limits<int64_t>::max()))
+                return false;
+            double truncated = std::trunc(double_value);
+            if(truncated != double_value)
+                return false;
+            value = static_cast<int64_t>(truncated);
+        }
+
+        out = LuaKey(value);
+        pos = end - path.c_str();
+    }
+
+    skip_spaces(path, pos);
+    if (pos >= path.size() || path[pos] != ']')
+        return false;
+    ++pos;
+    return true;
+}
+} // namespace
 
 LuaCfgIo LuaCfgIo::New(std::string* error_info)
 {
@@ -64,9 +197,11 @@ LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode*
         if (node_)
         {
 			if (node_->stack_index == 0)
+            {
                 type_ = LuaValueType::ROOT;
-            else
+            } else {
                 type_ = static_cast<LuaValueType>(lua_type(lua_nomad_->L(), node_->stack_index));
+            }
         }
     }
 }
@@ -87,32 +222,80 @@ void LuaCfgIo::Release() noexcept
     error_code_ = RetCode::Invalid;
 }
 
-LuaCfgIo LuaCfgIo::AtImpl(const char* name, int stack_index) const
+LuaCfgIo LuaCfgIo::AtImpl(const detail::LuaKey& key, int stack_index) const
 {
     if(!Good())
         return LuaCfgIo(error_code_);
     LuaValueNode* n;
-    auto ret = lua_nomad_->GetChild(node_, name, n, stack_index);
+    auto ret = lua_nomad_->GetChild(node_, key, n, stack_index);
     if (ret != RetCode::OK)
         return LuaCfgIo(ret);
     return LuaCfgIo(lua_nomad_, n);
 }
 
-LuaCfgIo LuaCfgIo::At(const char* name) const
+LuaCfgIo LuaCfgIo::AtPath(const std::string& path) const
 {
-	return AtImpl(name);
+    if(!Good())
+        return LuaCfgIo(error_code_);
+
+    if (path.empty())
+    {
+        return LuaCfgIo(RetCode::ParamError);
+    }
+
+    const bool relative = (path[0] == '.' || path[0] == '[');
+    LuaCfgIo current(lua_nomad_, relative ? node_ : lua_nomad_->Root());
+
+    size_t pos = 0;
+    while (pos < path.size())
+    {
+        detail::LuaKey key(int64_t(0));
+        if (path[pos] == '.')
+        {
+            ++pos;
+            //What follows the '.' must be a valid identifier.
+            if (!parse_unquoted_token(path, pos, key))
+            {
+                return LuaCfgIo(RetCode::ParamError);
+            }
+        }
+        else if (path[pos] == '[')
+        {
+            if (!parse_bracket_token(path, pos, key))
+                return LuaCfgIo(RetCode::ParamError);
+        }
+        else
+        {
+            //for the global variable
+            if (!parse_unquoted_token(path, pos, key))
+                return LuaCfgIo(RetCode::ParamError);
+        }
+
+        current = current.AtImpl(key);
+        if (!current.Good())
+        {
+            return current;
+        }
+    }
+
+    return current;
 }
 
-LuaCfgIo LuaCfgIo::At(int index) const
+LuaCfgIo LuaCfgIo::At(const std::string& name) const
 {
-    return At(std::to_string(index).c_str());
+    return AtImpl(LuaKey(name));
 }
 
-LuaCfgIo LuaCfgIo::operator[](const char* name)
+LuaCfgIo LuaCfgIo::At(int64_t index) const
+{
+    return AtImpl(LuaKey(index));
+}
+
+LuaCfgIo LuaCfgIo::operator[](const std::string& name)
 {
     assert(lua_nomad_);
     LuaValueNode* n;
-    auto ret = lua_nomad_->GetChild(node_, name, n);
+    auto ret = lua_nomad_->GetChild(node_, LuaKey(name), n);
     switch (ret)
     {
     case RetCode::NotFound:
@@ -142,9 +325,11 @@ std::string LuaCfgIo::LuaValueToString(int stack_index) const
     {
     case LUA_TNUMBER:
 		if (lua_isinteger(L, stack_index))
+        {
             return std::to_string(lua_tointeger(L, stack_index));
-        else
+        } else {
             return std::to_string(lua_tonumber(L, stack_index));
+        }
 	case LUA_TSTRING:
 		return std::string(lua_tostring(L, stack_index));
     default:

@@ -159,9 +159,9 @@ void LuaCfgNomad::Release(LuaValueNode*& node) noexcept
     }
 }
 
-RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const char* name, LuaValueNode* &child, int stack_index)
+RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const LuaKey& key, LuaValueNode* &child, int stack_index)
 {
-    auto child_iter = parent->children.find(name);
+    auto child_iter = parent->children.find(key);
     if (child_iter != parent->children.end())
     {
         child = child_iter->second;
@@ -176,14 +176,16 @@ RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const char* name, LuaValueNo
             int type = LUA_TNIL;
             if (parent == &global_parent_)
             {
-                type = lua_getglobal(L_, name);
+                if(!key.IsString())
+                    return RetCode::ParamError;
+                type = lua_getglobal(L_, key.StringValue().c_str());
             }
             else
             {
-                if (name[0] >= '0' && name[0] <= '9')
-                    lua_pushinteger(L_, atoi(name));
+                if (key.IsInteger())
+                    lua_pushinteger(L_, key.IntegerValue());
                 else
-                    lua_pushstring(L_, name);
+                    lua_pushlstring(L_, key.StringValue().c_str(), key.StringValue().size());
                 type = lua_gettable(L_, parent->stack_index);
             }
             if (type == LUA_TNIL)
@@ -204,7 +206,7 @@ RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const char* name, LuaValueNo
     */
 
 	lua_sync_stack_.emplace(stack_index);
-	auto ret_pair = parent->children.insert({ name, &lua_sync_stack_.top()});
+	auto ret_pair = parent->children.insert({ key, &lua_sync_stack_.top()});
     if (!ret_pair.second)
     {
         if(new_lua_stack)
@@ -226,13 +228,12 @@ RetCode LuaCfgNomad::CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack
 
 	lua_sync_stack_.emplace(stack_index);
 
-    auto size = global_parent_.children.size();
-    std::string name = std::to_string(size);
-    while (global_parent_.children.find(name) != global_parent_.children.end()){
-        name = std::to_string(++size);
+    int64_t name = static_cast<int64_t>(global_parent_.children.size());
+    while (global_parent_.children.find(LuaKey(name)) != global_parent_.children.end()){
+        ++name;
     }
 
-	auto ret_pair = global_parent_.children.insert({ name, &lua_sync_stack_.top() });
+	auto ret_pair = global_parent_.children.insert({ LuaKey(name), &lua_sync_stack_.top() });
     if (!ret_pair.second)
     {
 		lua_sync_stack_.pop();
@@ -244,7 +245,7 @@ RetCode LuaCfgNomad::CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack
     return RetCode::OK;
 }
 
-RetCode LuaCfgNomad::NewKey(const char* name, LuaValueNode* &n)
+RetCode LuaCfgNomad::NewKey(const std::string& name, LuaValueNode* &n)
 {
     throw "Not implemented yet";
 }
