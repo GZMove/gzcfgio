@@ -243,10 +243,10 @@ LuaCfgIo LuaCfgIo::AtPath(const std::string& path) const
         return LuaCfgIo(RetCode::ParamError);
     }
 
-    const bool relative = (path[0] == '.' || path[0] == '[');
-    LuaCfgIo current(lua_nomad_, relative ? node_ : lua_nomad_->Root());
-
     size_t pos = 0;
+    const bool global_root = (path[0] == '/' && ++pos);
+    LuaCfgIo current(lua_nomad_, global_root ? lua_nomad_->Root() : node_);
+
     while (pos < path.size())
     {
         detail::LuaKey key(int64_t(0));
@@ -266,7 +266,6 @@ LuaCfgIo LuaCfgIo::AtPath(const std::string& path) const
         }
         else
         {
-            //for the global variable
             if (!parse_unquoted_token(path, pos, key))
                 return LuaCfgIo(RetCode::ParamError);
         }

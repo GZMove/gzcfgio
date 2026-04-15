@@ -51,10 +51,11 @@ namespace gz_cfgio {
          * LuaCfgIo cfg = LuaCfgIo::LoadBuffer(buf, len);
          * LuaCfgIo a = cfg.At("global_var").At("a");
          * //Suppose the current node(which is the caller LuaCfgIo object) is `a`, if you want get the node "value", 
-         * //you could use AtPath(".b[1]['2a']") or AtPath(".b[1].\"2a\"") or AtPath("['b'][1]['2a']")
-         * auto value_node = a.AtPath(".b[1]['2a']");
-         * //one can also get the node "value2" by using AtPath("global_var.b"), If the path does not start with '.' or '[', it will start addressing from the global variable.
-         * auto value2_node = cfg.AtPath("global_var.b");
+         * //you could use AtPath("b[1]['2a']") or AtPath("b[1].\"2a\"") or AtPath("['b'][1]['2a']")
+         * auto value_node = a.AtPath("b[1]['2a']");
+         * //one can also get the node "value2" by using AtPath("/global_var.b");
+         * //if the path starts with '/', addressing starts from the global root.
+         * auto value2_node = cfg.AtPath("/global_var.b");
          * @endcode
          * if the key in the Lua code is a integer, it can be represented as a decimal number, a hexadecimal number, or a scientific notation number.
          * but float key is not supported, because of the precision issue.
