@@ -1,10 +1,39 @@
 #pragma once
 
 #include <algorithm>
+#include <type_traits>
+#include <utility>
 
 #include "gz_common_macro.h"
 #include "lua_cfg_io.h"
 #include "lua_serializer.hpp"
+
+namespace gz_cfgio {
+namespace detail {
+
+template<typename T>
+struct lua_cfg_nonstrict_temp_type {
+    using type = typename std::remove_cv<typename std::remove_reference<T>::type>::type;
+};
+
+template<typename Cfg, typename Dst>
+typename std::enable_if<std::is_assignable<Dst&, typename lua_cfg_nonstrict_temp_type<Dst>::type&>::value, void>::type
+from_lua_func_nonstrict_impl(const Cfg& cfg, const char* m, Dst& dst)
+{
+    typename lua_cfg_nonstrict_temp_type<Dst>::type temp;
+    if(cfg.At(m).GetTo(temp) == gz_cfgio::RetCode::OK)
+        dst = std::move(temp);
+}
+
+template<typename Cfg, typename Dst>
+typename std::enable_if<!std::is_assignable<Dst&, typename lua_cfg_nonstrict_temp_type<Dst>::type&>::value, void>::type
+from_lua_func_nonstrict_impl(const Cfg& cfg, const char* m, Dst& dst)
+{
+    cfg.At(m).GetTo(dst);
+}
+
+} // namespace detail
+} // namespace gz_cfgio
 
 #define GZCFGIOLUA_FromLuaFunc(m) \
         ret = cfg.At(#m).GetTo(d.m);      \
@@ -12,10 +41,7 @@
             return ret;
 
 #define GZCFGIOLUA_FromLuaFuncNonStrict(m) \
-    do{ decltype(d.m) temp; \
-    if(cfg.At(#m).GetTo(temp) == gz_cfgio::RetCode::OK) \
-        d.m = temp; \
-    }while(false);
+    gz_cfgio::detail::from_lua_func_nonstrict_impl(cfg, #m, d.m);
 
 #define GZCFGIOLUA_GROUP_STRICT(...) \
     GZ_LOOP_CALL(GZCFGIOLUA_FromLuaFunc, __VA_ARGS__)

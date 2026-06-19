@@ -1115,6 +1115,34 @@ namespace test_luacfgio {
 
     GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(MacroTest3, GZCFGIOLUA_GROUP_STRICT(inta, doubleb) GZCFGIOLUA_GROUP_NONSTRICT(floatcc, stringdd))
 
+    class MacroTestNonStrictRef
+    {
+    public:
+        int inta = 0;
+        int& refb;
+
+        MacroTestNonStrictRef(int& rb)
+            : refb(rb)
+        {}
+    };
+
+    GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(
+        MacroTestNonStrictRef,
+        GZCFGIOLUA_GROUP_STRICT(inta)
+        GZCFGIOLUA_GROUP_NONSTRICT(refb))
+
+    class MacroTestNonStrictCArray
+    {
+    public:
+        int inta = 0;
+        int iarr[3] = { 1, 2, 3 };
+    };
+
+    GZCFGIOLUA_DEFINE_BRIDGE_WITH_GROUP(
+        MacroTestNonStrictCArray,
+        GZCFGIOLUA_GROUP_STRICT(inta)
+        GZCFGIOLUA_GROUP_NONSTRICT(iarr))
+
         TEST_CASE("MacroTest standalone")
     {
         const char* buf = R"(
@@ -1178,6 +1206,58 @@ namespace test_luacfgio {
             CHECK(t.doubleb == doctest::Approx(3.1415926));
             CHECK(doctest::Approx(3.14) == t.floatcc);
             CHECK(t.stringdd == "abc");
+        }
+
+        SUBCASE("Macro test D non-strict reference")
+        {
+            int ref_target = 1;
+            MacroTestNonStrictRef t(ref_target);
+            const char* buf = R"(
+                inta = 7
+                refb = 456
+            )";
+            cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
+            CHECK_EQ(t.inta, 7);
+            CHECK_EQ(ref_target, 456);
+        }
+
+        SUBCASE("Macro test E non-strict C array")
+        {
+            MacroTestNonStrictCArray t;
+            const char* buf = R"(
+                inta = 42
+            )";
+            cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
+            CHECK_EQ(t.inta, 42);
+            CHECK_EQ(t.iarr[0], 1);
+            CHECK_EQ(t.iarr[1], 2);
+            CHECK_EQ(t.iarr[2], 3);
+
+            buf = R"(
+                inta = 10
+                iarr = { 7, 8, 9 }
+            )";
+            cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+            t = MacroTestNonStrictCArray{};
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
+            CHECK_EQ(t.inta, 10);
+            CHECK_EQ(t.iarr[0], 7);
+            CHECK_EQ(t.iarr[1], 8);
+            CHECK_EQ(t.iarr[2], 9);
+
+            buf = R"(
+                inta = 1
+                iarr = 'not a table'
+            )";
+            cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+            t = MacroTestNonStrictCArray{};
+            CHECK_EQ(RetCode::OK, cfg.GetTo(t));
+            CHECK_EQ(t.inta, 1);
+            CHECK_EQ(t.iarr[0], 1);
+            CHECK_EQ(t.iarr[1], 2);
+            CHECK_EQ(t.iarr[2], 3);
         }
     }
 
