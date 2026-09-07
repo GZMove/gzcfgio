@@ -11,6 +11,7 @@
 #include <queue>
 #include <array>
 #include <forward_list>
+#include <atomic>
 #include <cstring>
 #include <cmath>
 
@@ -136,6 +137,31 @@ namespace test_luacfgio{
 		}
 	};
 
+	struct AtomicTypes {
+		std::atomic<int> ai;
+		std::atomic<double> ad;
+		std::atomic<char> ach;
+
+		AtomicTypes()
+			: ai(0)
+			, ad(0.0)
+			, ach(0)
+		{
+		}
+
+		bool operator==(const AtomicTypes& other) const {
+			return ai.load() == other.ai.load()
+				&& std::abs(ad.load() - other.ad.load()) < 1e-9
+				&& ach.load() == other.ach.load();
+		}
+	};
+
+	struct UniquePtrTypes {
+		std::unique_ptr<InnerType0> ptr;
+		std::unique_ptr<int> pi;
+		std::unique_ptr<InnerType0> empty;
+	};
+
 	GZCFGIOLUA_DEFINE_BRIDGE(InnerType0, iia, iib);
 	/*
 	template<typename Cfg, typename std::enable_if_t<gz_cfgio::isLuaCfgIo<Cfg>::value, bool> = false> gz_cfgio::RetCode from_lua(InnerType0& d, Cfg& cfg) {
@@ -166,5 +192,9 @@ namespace test_luacfgio{
 
 	GZCFGIOLUA_DEFINE_BRIDGE(AllTypes, uch, ch, a, b, c, d, e, f, g, sz, darr, p, t, vec, ec, arr, li, deq, st,
 		mst, ust, umst, stk, que, pque, flist, m, mm, um, umm, m_s, mm_s, um_s, umm_s)
+
+	GZCFGIOLUA_DEFINE_BRIDGE(AtomicTypes, ai, ad, ach)
+
+	GZCFGIOLUA_DEFINE_BRIDGE(UniquePtrTypes, ptr, pi, empty)
 
 }

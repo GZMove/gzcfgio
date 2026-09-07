@@ -738,8 +738,21 @@ namespace gz_cfgio {
         template <typename T>
         RetCode GetToImpl(std::unique_ptr<T>& data) const
         {
-			data = std::make_unique<T>();
-			return GetTo(*data);
+			auto temp = std::make_unique<T>();
+			auto ret = GetTo(*temp);
+			if (ret == RetCode::OK)
+				data = std::move(temp);
+			return ret;
+		}
+
+        template <typename T>
+        RetCode GetToImpl(std::atomic<T>& data) const
+        {
+            T temp;
+            auto ret = GetTo(temp);
+            if(ret == RetCode::OK)
+                data.store(temp);
+			return ret;
 		}
 
         /**

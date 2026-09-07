@@ -9,6 +9,7 @@
 #include <stack>
 #include <queue>
 #include <iostream>
+#include <atomic>
 
 #include <doctest.h>
 #include "lua_serializer.hpp"
@@ -66,6 +67,25 @@ TEST_CASE("lua output test for scalar and C array")
 		std::ostringstream os;
 		os << serialize_to_lua(sz);
 		CHECK_EQ(os.str(), "\"Hello\"");
+	}
+	{
+		char sz[] = "mutable";
+		char* p = sz;
+		std::ostringstream os;
+		os << serialize_to_lua(p);
+		CHECK_EQ(os.str(), "\"mutable\"");
+	}
+	{
+		const char* sz = nullptr;
+		std::ostringstream os;
+		os << serialize_to_lua(sz, "sz");
+		CHECK_EQ(os.str(), "sz = nil");
+	}
+	{
+		std::string s("x\0y", 3);
+		std::ostringstream os;
+		os << serialize_to_lua(s);
+		CHECK_EQ(os.str(), "\"x\\x00y\"");
 	}
 }
 
@@ -273,6 +293,11 @@ enum class ECStrTest{
 GZCFGIO_DEFINE_ENUMSTR(ECStrTest, {
 	{ECStrTest::a, "a"},
 })
+
+enum class ECBigValue : unsigned long long {
+	big = 4294967296ULL,
+};
+
 TEST_CASE("test enum")
 {
 	using namespace test_luacfgio;
@@ -286,6 +311,11 @@ TEST_CASE("test enum")
 		std::ostringstream os;
 		os << serialize_to_lua(ECStrTest::b);
 		CHECK_EQ(os.str(), "1");
+	}
+	{
+		std::ostringstream os;
+		os << serialize_to_lua(ECBigValue::big);
+		CHECK_EQ(os.str(), "4294967296");
 	}
 }
 
@@ -366,10 +396,86 @@ TEST_CASE("test unique_ptr")
 {
 	using namespace test_luacfgio;
 	using namespace gz_cfgio;
-	std::unique_ptr<InnerType0> t_ptr = std::make_unique<InnerType0>();
-	t_ptr->iia = 1;
-	t_ptr->iib = 2.34;
-	std::ostringstream os;
-	os << serialize_to_lua(t_ptr, "ptr");
-	CHECK_EQ(os.str(), "ptr = {\niia = 1,\niib = 2.34,\n}");
+	auto make_inner = [](int iia, double iib) {
+		auto ptr = std::make_unique<InnerType0>();
+		ptr->iia = iia;
+		ptr->iib = iib;
+		return ptr;
+	};
+
+	{
+		std::unique_ptr<InnerType0> t_ptr = make_inner(1, 2.34);
+		std::ostringstream os;
+		os << serialize_to_lua(t_ptr, "ptr");
+		CHECK_EQ(os.str(), "ptr = {\niia = 1,\niib = 2.34,\n}");
+	}
+	{
+		const std::unique_ptr<InnerType0> t_ptr = make_inner(3, 4.56);
+		std::ostringstream os;
+		os << serialize_to_lua(t_ptr, "ptr");
+		CHECK_EQ(os.str(), "ptr = {\niia = 3,\niib = 4.56,\n}");
+	}
+	{
+		std::unique_ptr<InnerType0> t_ptr = make_inner(1, 2.34);
+		std::ostringstream os;
+		OutputIndent indent = { 2, 2 };
+		os << serialize_to_lua(t_ptr, "ptr").SetIndent(&indent);
+		CHECK_EQ(os.str(), "  ptr = {\n    iia = 1,\n    iib = 2.34,\n  }");
+	}
+	{
+		std::unique_ptr<InnerType0> t_ptr;
+		std::ostringstream os;
+		os << serialize_to_lua(t_ptr, "ptr");
+		CHECK_EQ(os.str(), "ptr = nil");
+	}
+	{
+		UniquePtrTypes t;
+		t.ptr = make_inner(5, 6.78);
+		t.pi = std::make_unique<int>(9);
+
+		std::ostringstream os;
+		os << serialize_to_lua(t).OnlyChildren();
+		CHECK_EQ(os.str(), "ptr = {\niia = 5,\niib = 6.78,\n}\npi = 9\nempty = nil\n");
+	}
+}
+
+TEST_CASE("test atomic")
+{
+	using namespace test_luacfgio;
+	using namespace gz_cfgio;
+
+	{
+		std::atomic<int> ai(123);
+		std::ostringstream os;
+		os << serialize_to_lua(ai);
+		CHECK_EQ(os.str(), "123");
+	}
+	{
+		const std::atomic<int> ai(456);
+		std::ostringstream os;
+		os << serialize_to_lua(ai, "ai");
+		CHECK_EQ(os.str(), "ai = 456");
+	}
+	{
+		std::atomic<double> ad(3.25);
+		std::ostringstream os;
+		os << serialize_to_lua(ad);
+		CHECK_EQ(os.str(), "3.25");
+	}
+	{
+		std::atomic<bool> ab(true);
+		std::ostringstream os;
+		os << serialize_to_lua(ab, "ab");
+		CHECK_EQ(os.str(), "ab = true");
+	}
+	{
+		AtomicTypes t;
+		t.ai.store(-7);
+		t.ad.store(8.25);
+		t.ach.store('A');
+
+		std::ostringstream os;
+		os << serialize_to_lua(t).OnlyChildren();
+		CHECK_EQ(os.str(), "ai = -7\nad = 8.25\nach = 65\n");
+	}
 }

@@ -8,6 +8,7 @@ class LuaCfgIoTestHelper;
 
 #include <fstream>
 #include <sstream>
+#include <atomic>
 
 class LuaCfgIoTestHelper {
 public:
@@ -323,6 +324,64 @@ namespace test_luacfgio {
             const char with_zero[] = {'x', '\0', 'y'};
             detail::output_lua_string(os, with_zero, sizeof(with_zero));
             CHECK_EQ(os.str(), "\"x\\x00y\"");
+        }
+    }
+
+    TEST_CASE("std::atomic fromlua test")
+    {
+        const char* buf = R"(
+            ai = 42
+            ad = 3.5
+            ach = 0x40
+            invalid = "not an integer"
+            atomic_types = {
+                ai = -7,
+                ad = 8.25,
+                ach = 65
+            }
+        )";
+
+        auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+        REQUIRE_EQ(cfg.Good(), true);
+
+        SUBCASE("scalar atomic values")
+        {
+            std::atomic<int> ai(0);
+            CHECK_EQ(cfg.At("ai").GetTo(ai), RetCode::OK);
+            CHECK_EQ(ai.load(), 42);
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+
+            std::atomic<double> ad(0.0);
+            CHECK_EQ(cfg.At("ad").GetTo(ad), RetCode::OK);
+            CHECK(ad.load() == doctest::Approx(3.5));
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+
+            std::atomic<char> ach(0);
+            CHECK_EQ(cfg.At("ach").GetTo(ach), RetCode::OK);
+            CHECK_EQ(ach.load(), 0x40);
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+        }
+
+        SUBCASE("error keeps old value")
+        {
+            std::atomic<int> value(99);
+            CHECK_EQ(cfg.At("invalid").GetTo(value), RetCode::TypeError);
+            CHECK_EQ(value.load(), 99);
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+
+            CHECK_EQ(cfg.At("missing").GetTo(value), RetCode::NotFound);
+            CHECK_EQ(value.load(), 99);
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+        }
+
+        SUBCASE("bridge atomic members")
+        {
+            AtomicTypes t;
+            CHECK_EQ(cfg.At("atomic_types").GetTo(t), RetCode::OK);
+            CHECK_EQ(t.ai.load(), -7);
+            CHECK(t.ad.load() == doctest::Approx(8.25));
+            CHECK_EQ(t.ach.load(), 'A');
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
         }
     }
 
@@ -959,6 +1018,17 @@ namespace test_luacfgio {
                 CHECK(f.ib == doctest::Approx(2.34567));
                 CHECK_EQ(f.ic.iia, 3);
                 CHECK(f.ic.iib == doctest::Approx(3.45678));
+
+                auto old_ptr = uptr.get();
+                CHECK_EQ(cfg.At("f_err0").GetTo(uptr), RetCode::TypeError);
+                CHECK_EQ(uptr.get(), old_ptr);
+                CHECK_EQ(uptr->ia, 2);
+                CHECK(uptr->ib == doctest::Approx(2.34567));
+                CHECK_EQ(uptr->ic.iia, 3);
+                CHECK(uptr->ic.iib == doctest::Approx(3.45678));
+
+                CHECK_EQ(cfg.At("non").GetTo(uptr), RetCode::NotFound);
+                CHECK_EQ(uptr.get(), old_ptr);
             }
         }
     }

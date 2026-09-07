@@ -5,6 +5,7 @@
 #include <string>
 #include <map>
 #include <unordered_map>
+#include <atomic>
 
 #include "gz_enum_def.h"
 #include "gz_common_macro.h"
@@ -36,9 +37,9 @@ namespace gz_cfgio {//namespace begin
         /**
          * from mscv stl
          */
-		template <typename _Ty, typename ... _Types>
-		constexpr bool is_any_of_v = // true if and only if _Ty is in _Types
-			disjunction<std::is_same<_Ty, _Types>...>::value;
+		template <typename Ty, typename ... Types>
+		constexpr bool is_any_of_v = // true if and only if Ty is in Types
+			disjunction<std::is_same<Ty, Types>...>::value;
 
         template<typename T>
         constexpr bool is_character = is_any_of_v< std::remove_cv_t<T>, char, signed char, unsigned char,
@@ -147,7 +148,7 @@ namespace gz_cfgio {//namespace begin
 
         template <typename OStream, typename Output>
         struct has_ostream_output_impl<OStream, Output,
-            void_t<decltype(ostream_output_impl(std::declval<OStream&>(), std::declval<Output&>()))>
+            void_t<decltype(ostream_output_impl(std::declval<OStream&>(), std::declval<const Output&>()))>
         > : std::true_type {};
 
 		// insert(value_type&&)
@@ -215,6 +216,12 @@ namespace gz_cfgio {//namespace begin
     
         template<typename T, typename Deleter>
         struct is_unique_ptr<std::unique_ptr<T, Deleter>> : std::true_type {};
+
+        template<typename T>
+        struct is_atomic : std::false_type {};
+
+        template<typename T>
+        struct is_atomic<std::atomic<T>> : std::true_type {};
         
 		template<unsigned N> struct priority_tag : priority_tag < N - 1 > {};
 		template<> struct priority_tag<0> {};
