@@ -3,6 +3,7 @@
 #include <memory>
 #include <cstring>
 #include <functional>
+#include <utility>
 
 #include "lua_cfg_nomad.h"
 #include "gz_type_check.h"
@@ -18,6 +19,11 @@
 #endif
 
 namespace gz_cfgio {
+    // Specialize for a non-default-constructible T with T operator()(const LuaCfgIo&).
+    // Use Get<Args>() on the same node to record conversion errors in ErrorCode().
+    template <typename T>
+    struct LuaCfgIoFactory;
+
     class LuaCfgIo {
     public:
         static LuaCfgIo New(std::string *error_info = nullptr);
@@ -116,11 +122,20 @@ namespace gz_cfgio {
         >
         auto Get() const -> decltype(std::declval<LuaCfgIo>().GetTo(std::declval<T&>()), T())
         {
-            T data;
+            T data{};
             auto ret = GetTo(data);
             if (ret != RetCode::OK)
 				error_code_ = ret;
             return data;
+        }
+
+        template <typename T,
+            std::enable_if_t<!std::is_default_constructible<T>::value, bool> = true
+        >
+        auto Get() const
+            -> std::enable_if_t<std::is_same<decltype(LuaCfgIoFactory<T>{}(*this)), T>::value, T>
+        {
+            return LuaCfgIoFactory<T>{}(*this);
         }
 
         template <typename T>
@@ -735,7 +750,9 @@ namespace gz_cfgio {
             return ret;
         }
 
-        template <typename T>
+        template <typename T,
+            std::enable_if_t<std::is_default_constructible<T>::value, bool> = true
+        >
         RetCode GetToImpl(std::unique_ptr<T>& data) const
         {
 			auto temp = std::make_unique<T>();
@@ -744,6 +761,21 @@ namespace gz_cfgio {
 				data = std::move(temp);
 			return ret;
 		}
+
+        template <typename T,
+            std::enable_if_t<!std::is_default_constructible<T>::value, bool> = true
+        >
+        RetCode GetToImpl(std::unique_ptr<T>& data) const
+        {
+            if (!Good())
+                return ErrorCode();
+
+            auto value = Get<T>();
+            auto ret = ErrorCode();
+            if (ret == RetCode::OK)
+                data = std::make_unique<T>(std::move(value));
+            return ret;
+        }
 
         template <typename T>
         RetCode GetToImpl(std::atomic<T>& data) const

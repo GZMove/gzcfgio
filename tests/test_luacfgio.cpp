@@ -28,6 +28,33 @@ private:
 };
 
 namespace test_luacfgio {
+    struct NonDefaultValue {
+        explicit NonDefaultValue(int value) : value(value) {}
+        NonDefaultValue(const NonDefaultValue&) = delete;
+        NonDefaultValue(NonDefaultValue&&) = default;
+
+        int value;
+    };
+
+    struct NonDefaultValueArgs {
+        int value;
+    };
+
+    inline gz_cfgio::RetCode from_lua(NonDefaultValueArgs& args, const gz_cfgio::LuaCfgIo& cfg)
+    {
+        return cfg.At("value").GetTo(args.value);
+    }
+}
+
+template <>
+struct gz_cfgio::LuaCfgIoFactory<test_luacfgio::NonDefaultValue> {
+    test_luacfgio::NonDefaultValue operator()(const gz_cfgio::LuaCfgIo& cfg) const
+    {
+        return test_luacfgio::NonDefaultValue(cfg.Get<test_luacfgio::NonDefaultValueArgs>().value);
+    }
+};
+
+namespace test_luacfgio {
     using namespace std;
     using namespace gz_cfgio;
 
@@ -1031,6 +1058,33 @@ namespace test_luacfgio {
                 CHECK_EQ(uptr.get(), old_ptr);
             }
         }
+    }
+
+    TEST_CASE("read a non-default-constructible type")
+    {
+        const char buf[] = "item = { value = 42 }; wrong_type = { value = {} }; empty = {}";
+        const auto cfg = LuaCfgIo::LoadBuffer(buf, sizeof(buf) - 1);
+        REQUIRE(cfg.Good());
+
+        const auto node = cfg.At("item");
+        CHECK_EQ(node.Get<NonDefaultValue>().value, 42);
+        CHECK_EQ(node.ErrorCode(), RetCode::OK);
+
+        std::unique_ptr<NonDefaultValue> ptr;
+        REQUIRE_EQ(node.GetTo(ptr), RetCode::OK);
+        REQUIRE(ptr);
+        CHECK_EQ(ptr->value, 42);
+
+        const auto bad_node = cfg.At("wrong_type");
+        const auto* old_ptr = ptr.get();
+        CHECK_EQ(bad_node.GetTo(ptr), RetCode::TypeError);
+        CHECK_EQ(bad_node.ErrorCode(), RetCode::TypeError);
+        CHECK_EQ(ptr.get(), old_ptr);
+
+        CHECK_EQ(cfg.At("empty").GetTo(ptr), RetCode::NotFound);
+        CHECK_EQ(ptr.get(), old_ptr);
+        CHECK_EQ(cfg.At("missing").GetTo(ptr), RetCode::NotFound);
+        CHECK_EQ(ptr.get(), old_ptr);
     }
 
     TEST_CASE("const type test")
