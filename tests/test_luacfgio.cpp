@@ -319,6 +319,43 @@ namespace test_luacfgio {
         }
     }
 
+    TEST_CASE("OutputLuaValue bounds table nesting and restores the Lua stack")
+    {
+        const char* script = R"(
+            local function nested_table(levels)
+                local root = {}
+                local current = root
+                for i = 2, levels do
+                    current.child = {}
+                    current = current.child
+                end
+                current.leaf = 42
+                return root
+            end
+            within_limit = nested_table(64)
+            beyond_limit = nested_table(65)
+            marker = 123
+        )";
+        auto cfg = LuaCfgIo::LoadBuffer(script, strlen(script));
+        REQUIRE(cfg.Good());
+        auto within_limit = cfg.At("within_limit");
+        auto beyond_limit = cfg.At("beyond_limit");
+        REQUIRE(within_limit.Good());
+        REQUIRE(beyond_limit.Good());
+
+        const int top = LuaCfgIoTestHelper(cfg).StackTop();
+        std::ostringstream os;
+        CHECK_NOTHROW(within_limit.OutputLuaValue(os));
+        CHECK_NE(os.str().find("leaf = 42"), std::string::npos);
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), top);
+
+        CHECK_THROWS_AS(beyond_limit.OutputLuaValue(os), std::length_error);
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), top);
+        CHECK_THROWS_AS(cfg.OutputLuaValue(os), std::length_error);
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), top);
+        CHECK_EQ(cfg.At("marker").Get<int>(), 123);
+    }
+
     TEST_CASE("lua_cfg_misc helpers test")
     {
         SUBCASE("get_parent_dir")

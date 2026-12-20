@@ -173,6 +173,12 @@ namespace gz_cfgio {
             return Get<T>();
         }
 
+        /**
+         * @brief Write the current value as Lua source.
+         * @throws std::length_error If serialization would expand more than 64 nested tables.
+         * @throws std::runtime_error If the required Lua stack space cannot be reserved.
+         * @note The Lua stack is restored on C++ exceptions. The stream may contain partial output.
+         */
         template <typename OStream>
         void OutputLuaValue(OStream& os, const char* indent_unit = nullptr) const
         {

@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include <functional>
+#include <stdexcept>
 #include <lua.hpp>
 
 #include "gz_enum_def.h"
@@ -227,17 +228,24 @@ namespace gz_cfgio {
             template <typename OStream>
             void OutputLuaValue(OStream& os, LuaValueNode* node, const char* indent_unit = nullptr) const
             {
-                std::set<const void*> visited;
-                if (node->stack_index == 0)
+                struct RestoreStackTop
                 {
+                    lua_State* state;
+                    int top;
+                    ~RestoreStackTop() noexcept { lua_settop(state, top); }
+                } restore_stack{L_, lua_gettop(L_)};
+
+                int stack_index = node->stack_index;
+                if (stack_index == 0)
+                {
+                    if (!lua_checkstack(L_, 1))
+                        throw std::runtime_error("OutputLuaValue could not reserve Lua stack space");
                     lua_pushglobaltable(L_);
-                    OutputLuaValueImpl(os, -1, visited, indent_unit, 0);
-                    lua_pop(L_, 1);
+                    stack_index = -1;
                 }
-                else
-                {
-                    OutputLuaValueImpl(os, node->stack_index, visited, indent_unit, 0);
-                }
+
+                std::set<const void*> visited;
+                OutputLuaValueImpl(os, stack_index, visited, indent_unit, 0);
             }
 
         private:
@@ -298,6 +306,14 @@ namespace gz_cfgio {
                         os << "{}";
                         break;
                     }
+
+                    constexpr int max_table_depth = 64;
+                    if (depth >= max_table_depth)
+                        throw std::length_error("OutputLuaValue table nesting exceeds 64 levels");
+                    // lua_next keeps the next key and its value on the stack.
+                    if (!lua_checkstack(L_, 2))
+                        throw std::runtime_error("OutputLuaValue could not reserve Lua stack space");
+
                     visited.insert(table_ptr);
 
                     os << "{";
