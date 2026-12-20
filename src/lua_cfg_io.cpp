@@ -139,21 +139,21 @@ bool parse_bracket_token(const std::string& path, size_t& pos, detail::LuaKey& o
 }
 } // namespace
 
-LuaCfgIo LuaCfgIo::New(std::string* error_info)
+LuaCfgIo LuaCfgIo::New(std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
-    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::Create(error_info));
+    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::Create(error_info, std::move(extra_init)));
     return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 
-LuaCfgIo LuaCfgIo::LoadFile(const std::string& file_path, std::string* error_info)
+LuaCfgIo LuaCfgIo::LoadFile(const std::string& file_path, std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
-    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadFile(file_path, error_info));
+    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadFile(file_path, error_info, std::move(extra_init)));
     return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 
-LuaCfgIo LuaCfgIo::LoadBuffer(const char* buf, size_t len, std::string* error_info)
+LuaCfgIo LuaCfgIo::LoadBuffer(const char* buf, size_t len, std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
-    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadBuffer(buf, len, error_info));
+    shared_ptr<LuaCfgNomad> p(detail::LuaCfgNomad::LoadBuffer(buf, len, error_info, std::move(extra_init)));
     return LuaCfgIo(p, p ? p->Root() : nullptr);
 }
 

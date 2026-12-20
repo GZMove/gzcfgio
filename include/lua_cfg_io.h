@@ -26,9 +26,38 @@ namespace gz_cfgio {
 
     class LuaCfgIo {
     public:
-        static LuaCfgIo New(std::string *error_info = nullptr);
-        static LuaCfgIo LoadFile(const std::string& file_path, std::string *error_info = nullptr);
-        static LuaCfgIo LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr);
+        /**
+         * @brief Create a configuration without executing a Lua script.
+         * @param[out] error_info Optional destination for a failure message.
+         * @param extra_init Optional callback invoked once after the base, package, and string
+         *        libraries are loaded. Use it to register additional libraries, functions, or
+         *        globals. The Lua state is borrowed for the call and must stay open.
+         *        Return true to continue or false to fail initialization. The stack top is
+         *        restored after success. C++ exceptions from the callback propagate.
+         * @return The root configuration on success, or an invalid object on failure.
+         */
+        static LuaCfgIo New(std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
+
+        /**
+         * @brief Load and execute a Lua configuration file.
+         * @param file_path Path to the configuration file.
+         * @param[out] error_info Optional destination for a failure message.
+         * @param extra_init Optional callback with the same contract as New(). It runs before
+         *        the file's directory is prepended to package.path and before the file is loaded.
+         * @return The root configuration on success, or an invalid object on failure.
+         */
+        static LuaCfgIo LoadFile(const std::string& file_path, std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
+
+        /**
+         * @brief Load and execute a Lua configuration from a buffer.
+         * @param buf Buffer containing the Lua configuration.
+         * @param len Number of bytes in the buffer.
+         * @param[out] error_info Optional destination for a failure message.
+         * @param extra_init Optional callback with the same contract as New(). It runs before
+         *        the buffer is loaded.
+         * @return The root configuration on success, or an invalid object on failure.
+         */
+        static LuaCfgIo LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
 
         LuaCfgIo() = default;
 		LuaCfgIo(const LuaCfgIo& other) = delete;

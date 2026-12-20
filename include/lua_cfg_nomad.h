@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <functional>
 #include <lua.hpp>
 
 #include "gz_enum_def.h"
@@ -166,19 +167,36 @@ namespace gz_cfgio {
         class LuaCfgNomad {
         public:
             /**
-             * @brief Create an empty LuaCfgNomad with a lua state.
+             * @brief Create a LuaCfgNomad with a new Lua state.
+             * @param[out] error_info Optional destination for a failure message.
+             * @param extra_init Optional callback invoked once after the default libraries
+             *        are loaded. It borrows the state and must leave it open. Return true
+             *        to continue or false to fail initialization. After success, the stack
+             *        top is restored. C++ exceptions from the callback propagate.
+             * @return An instance owned by the caller, or nullptr on failure.
              */
-            static LuaCfgNomad* Create(std::string *error_info = nullptr);
+            static LuaCfgNomad* Create(std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
 
             /**
-             * @brief Load a Lua file
+             * @brief Load and execute a Lua file in a new state.
+             * @param file_path Path to the Lua file.
+             * @param[out] error_info Optional destination for a failure message.
+             * @param extra_init Optional callback with the same contract as Create(). It runs
+             *        before the file's directory is prepended to package.path.
+             * @return An instance owned by the caller, or nullptr on failure.
              */
-            static LuaCfgNomad* LoadFile(const std::string file_path, std::string *error_info = nullptr);
+            static LuaCfgNomad* LoadFile(const std::string file_path, std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
 
             /**
-             * @brief Load a Lua buffer
+             * @brief Load and execute a Lua buffer in a new state.
+             * @param buf Buffer containing the Lua configuration.
+             * @param len Number of bytes in the buffer.
+             * @param[out] error_info Optional destination for a failure message.
+             * @param extra_init Optional callback with the same contract as Create(). It runs
+             *        before the buffer is loaded.
+             * @return An instance owned by the caller, or nullptr on failure.
              */
-            static LuaCfgNomad* LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr);
+            static LuaCfgNomad* LoadBuffer(const char* buf, size_t len, std::string *error_info = nullptr, std::function<bool(lua_State* const L_)> extra_init = nullptr);
 
             virtual ~LuaCfgNomad() noexcept;
 

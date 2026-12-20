@@ -1,10 +1,13 @@
 #include "lua_cfg_nomad.h"
+
+#include <memory>
+
 #include "lua_cfg_misc.h"
 
 using namespace gz_cfgio;
 using namespace gz_cfgio::detail;
 
-LuaCfgNomad* LuaCfgNomad::Create(std::string* error_info)
+LuaCfgNomad* LuaCfgNomad::Create(std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
     lua_State* L = luaL_newstate();
     if (!L) {
@@ -15,9 +18,9 @@ LuaCfgNomad* LuaCfgNomad::Create(std::string* error_info)
     }
 
     // Create a new LuaCfgNomad instance
-    LuaCfgNomad* pivot = nullptr;
+    std::unique_ptr<LuaCfgNomad> pivot;
     try {
-        pivot = new LuaCfgNomad(L);
+        pivot.reset(new LuaCfgNomad(L));
     }
     catch (...)
     {
@@ -28,10 +31,24 @@ LuaCfgNomad* LuaCfgNomad::Create(std::string* error_info)
         return nullptr;
     }
 
-    // Initialize the Lua state
-    luaL_openlibs(L);
+    int top = lua_gettop(L);
+    // Open the base, module-loading, and string libraries for config scripts.
+    // luaL_requiref leaves the loaded module on the stack.
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_LOADLIBNAME, luaopen_package, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    lua_settop(L, top);
 
-    return pivot;
+    if(extra_init && !extra_init(L))
+    {
+        if (error_info) {
+            *error_info = "Extra init failed";
+        }
+        return nullptr;
+    }
+    lua_settop(L, top);
+
+    return pivot.release();
 }
 
 bool LuaCfgNomad::PrependScriptDirToPackagePath(const std::string& file_path, std::string* error_info)
@@ -71,9 +88,9 @@ bool LuaCfgNomad::PrependScriptDirToPackagePath(const std::string& file_path, st
     return true;
 }
 
-LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* error_info)
+LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
-    auto pivot = Create(error_info);
+    auto pivot = Create(error_info, std::move(extra_init));
     if (!pivot)
         return nullptr;
 
@@ -101,9 +118,9 @@ LuaCfgNomad* LuaCfgNomad::LoadFile(const std::string file_path, std::string* err
     return pivot;
 }
 
-LuaCfgNomad* LuaCfgNomad::LoadBuffer(const char* buf, size_t len, std::string* error_info)
+LuaCfgNomad* LuaCfgNomad::LoadBuffer(const char* buf, size_t len, std::string* error_info, std::function<bool(lua_State* const L_)> extra_init)
 {
-    auto pivot = Create(error_info);
+    auto pivot = Create(error_info, std::move(extra_init));
     if (!pivot)
         return nullptr;
 
