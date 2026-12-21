@@ -1,5 +1,6 @@
 #include "lua_cfg_misc.h"
 #include <cctype>
+#include <algorithm>
 
 namespace gz_cfgio {
     namespace detail {
@@ -29,7 +30,19 @@ bool is_lua_identifier(const char* s, size_t len)
         if (!(std::isalnum(c) || c == '_'))
             return false;
     }
-    return true;
+
+    static constexpr const char* reserved_words[] = {
+        "and", "break", "do", "else", "elseif",
+        "end", "false", "for", "function", "if",
+        "in", "local", "nil", "not", "or",
+        "repeat", "return", "then", "true", "until",
+        "while", "goto"
+    };
+    if(std::find_if(std::begin(reserved_words), std::end(reserved_words), [s, len](const char* word){
+        return strncmp(s, word, len) == 0 && word[len] == '\0';
+    }) == std::end(reserved_words))
+        return true;
+    return false;
 }
 
 } // namespace detail

@@ -10,6 +10,7 @@ namespace gz_cfgio {//namespace begin
 		BadAlloc,
 		ParamError,
 		Invalid,
+		OutOfRange,
 	};
 
 	inline const char* rc_to_str(RetCode rc)
@@ -22,6 +23,7 @@ namespace gz_cfgio {//namespace begin
 			/*[static_cast<int>(RetCode::BadAlloc)] = */ "Bad Alloc",
 			/*[static_cast<int>(RetCode::ParamError)] = */ "Parameter(s) Error",
 			/*[static_cast<int>(RetCode::Invalid)] = */ "Invalid",
+			/*[static_cast<int>(RetCode::OutOfRange)] = */ "OutOfRange",
 		};
 		int i = static_cast<int>(rc);
 		if (i >= 0 && i < int(sizeof(maps) / sizeof(maps[0])))

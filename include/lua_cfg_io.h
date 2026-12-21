@@ -4,6 +4,7 @@
 #include <cstring>
 #include <functional>
 #include <utility>
+#include <limits>
 
 #include "lua_cfg_nomad.h"
 #include "gz_type_check.h"
@@ -200,7 +201,7 @@ namespace gz_cfgio {
 
         template <typename Integer,
             std::enable_if_t<
-                std::is_integral<Integer>::value || std::is_enum<Integer>::value,
+                std::is_integral<Integer>::value,
                 bool
             > = true
         >
@@ -214,7 +215,20 @@ namespace gz_cfgio {
             if (lua_isnumber(L, stack_index))
             #endif
             {
-                data = static_cast<Integer>(lua_tointeger(L, stack_index));
+                auto read_int = lua_tointeger(L, stack_index);
+                using Limits = std::numeric_limits<Integer>;
+                if (Limits::is_signed)
+                {
+                    if (read_int < Limits::min() || read_int > Limits::max())
+                        return RetCode::OutOfRange;
+                }
+                else
+                {
+                    if (read_int < 0 ||
+                        static_cast<uint64_t>(read_int) > Limits::max())
+                        return RetCode::OutOfRange;
+                }
+                data = static_cast<Integer>(read_int);
                 return RetCode::OK;
             }
             //else if (lua_isnil(L, stack_index_))
@@ -223,6 +237,22 @@ namespace gz_cfgio {
             {
                 return RetCode::TypeError;
             }
+        }
+
+        template <typename Enum,
+            std::enable_if_t<
+                std::is_enum<Enum>::value,
+                bool
+            > = true
+        >
+        RetCode GetInteger(Enum& data) const
+        {
+            using Underlying = std::underlying_type_t<Enum>;
+            Underlying value;
+            auto rc = GetInteger(value);
+            if(rc == RetCode::OK)
+                data = static_cast<Enum>(value);
+            return rc;
         }
 
         template <typename Float,
