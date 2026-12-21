@@ -6,7 +6,7 @@
 #include <cstring>
 #include <cstdio>
 #include <type_traits>
-#include <lua.hpp>
+#include "gz_lua.h"
 
 namespace gz_cfgio {
     namespace detail {

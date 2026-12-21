@@ -31,7 +31,7 @@ if(NOT EXISTS "${LUA_INCLUDE_DIR}/lua.hpp")
     include(FindPkgConfig)
     # get lua config
     if(PKG_CONFIG_FOUND)
-        pkg_search_module(PKG_LUA lua lua5.4 lua5.3 lua5.2 lua5.1)
+        pkg_search_module(PKG_LUA lua5.4>=5.3 lua5.3>=5.3 lua>=5.3)
         if(PKG_LUA_FOUND)
             set(LUA_INCLUDE_DIR ${PKG_LUA_INCLUDE_DIRS} CACHE PATH "lua include dir" FORCE)
             set(LUA_LIBRARY_DIR ${PKG_LUA_LIBRARY_DIRS} CACHE PATH "lua library dir" FORCE)
@@ -40,9 +40,22 @@ if(NOT EXISTS "${LUA_INCLUDE_DIR}/lua.hpp")
     endif()
 endif()
 
-if(NOT EXISTS ${LUA_INCLUDE_DIR}/lua.hpp)
-    message(FATAL_ERROR "Lua include directory not found : \"${LUA_INCLUDE_DIR}\" \nPlease set LUA_INCLUDE_DIR, LUA_LIBRARY_DIR and LUA_LIBRARY correctly!")
+if(NOT EXISTS "${LUA_INCLUDE_DIR}/lua.hpp")
+    message(FATAL_ERROR "gzcfgio requires Lua 5.3 or later with lua.hpp. Set LUA_INCLUDE_DIR, LUA_LIBRARY_DIR and LUA_LIBRARY.")
 endif()
+
+# Check the selected headers even when a toolchain supplies Lua without pkg-config.
+include(CheckCXXSourceCompiles)
+function(gzcfgio_check_lua_headers)
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    set(CMAKE_REQUIRED_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/include" "${LUA_INCLUDE_DIR}")
+    unset(GZCFGIO_LUA_HEADERS_OK CACHE)
+    check_cxx_source_compiles("#include <gz_lua.h>" GZCFGIO_LUA_HEADERS_OK)
+    if(NOT GZCFGIO_LUA_HEADERS_OK)
+        message(FATAL_ERROR "gzcfgio requires Lua 5.3 or later. Check the Lua headers in ${LUA_INCLUDE_DIR}.")
+    endif()
+endfunction()
+gzcfgio_check_lua_headers()
 
 option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 option(BUILD_STATIC_LIBS "Build static libraries" OFF)
@@ -77,6 +90,7 @@ set(SOURCES
 #headers
 set(HEADERS
     "include/gz_common_macro.h"
+    "include/gz_lua.h"
     "include/gz_enum_def.h"
     "include/gz_type_check.h"
     "include/lua_serializer.hpp"

@@ -1,5 +1,5 @@
 #pragma once
-#include <lua.hpp>
+#include "gz_lua.h"
 namespace gz_cfgio {//namespace begin
 
 	enum class RetCode {

@@ -11,10 +11,10 @@
 #   -DLUA_INCLUDE_DIR=/path/to/lua/include  -DLUA_LIBRARY=/path/to/liblua.so
 list(PREPEND CMAKE_PREFIX_PATH "${PACKAGE_PREFIX_DIR}")
 
-find_package(Lua QUIET)
+find_package(Lua 5.3 QUIET)
 if(NOT Lua_FOUND)
     message(FATAL_ERROR
-        "gzcfgio: Lua was not found. Install a Lua development package, or point CMake to your Lua prefix.\n"
+        "gzcfgio requires Lua 5.3 or later. Install the Lua development package or set the Lua prefix.\n"
         "Hints:\n"
         "  -DCMAKE_PREFIX_PATH=/path/to/lua-prefix\n"
         "  -DLua_ROOT=/path/to/lua-prefix\n"

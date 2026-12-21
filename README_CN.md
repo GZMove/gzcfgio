@@ -8,11 +8,11 @@ gzcfgio 是一个用 C++14 编写的 Lua 配置读写库。受 [nlohmann/json](h
 
 ## 当前状态
 
-CMake 包的默认版本为 `0.1.0`。现有测试覆盖配置加载、类型转换、容器顺序、结构体映射和序列化。下文的构建步骤和示例已在 Linux、GCC 13、CMake 3.28 和 Lua 5.4.6 环境下验证。
+CMake 包的默认版本为 `0.1.0`。现有测试覆盖配置加载、类型转换、容器顺序、结构体映射和序列化。在 Linux、GCC 13 和 CMake 3.28 环境下，已分别使用 Lua 5.3.0 和 Lua 5.4.6 验证下文的构建步骤和示例。
 
 ## 构建与安装
 
-需要支持 C++14 的编译器、CMake 3.14 或更高版本，以及包含 `lua.hpp` 的 Lua 开发包。推荐使用 Lua 5.4。在仓库根目录执行以下命令，构建动态库、运行测试并安装到本地目录。
+需要支持 C++14 的编译器、CMake 3.14 或更高版本，以及 **Lua 5.3 或更高版本**的开发包（含 `lua.hpp`）。推荐使用 Lua 5.4。在仓库根目录执行以下命令，构建动态库、运行测试并安装到本地目录。
 
 ```sh
 cmake -S . -B build -DCMAKE_CXX_STANDARD=14 -DCMAKE_INSTALL_PREFIX="$PWD/install"
@@ -21,7 +21,9 @@ cmake --build build
 cmake --build build --target install
 ```
 
-CMake 通过 `pkg-config` 查找 Lua。使用自定义安装路径时，可在配置阶段指定 `-DLUA_INCLUDE_DIR=...`、`-DLUA_LIBRARY_DIR=...` 和 `-DLUA_LIBRARY=...`。如需构建静态库，设置 `-DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON`。如需跳过测试构建，设置 `-Dgzcfgio_build_test=OFF`。
+CMake 通过 `pkg-config` 依次查找 `lua5.4`、`lua5.3` 和 `lua`，最低版本均为 5.3。使用自定义安装路径时，可在配置阶段指定 `-DLUA_INCLUDE_DIR=...`、`-DLUA_LIBRARY_DIR=...` 和 `-DLUA_LIBRARY=...`。构建 gzcfgio 和应用程序时，请使用同一版本的 Lua 头文件和库。
+
+如需构建静态库，设置 `-DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON`。如需跳过测试构建，设置 `-Dgzcfgio_build_test=OFF`。
 
 ## 简单示例
 

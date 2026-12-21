@@ -8,11 +8,11 @@ gzcfgio is a C++14 library for reading and writing Lua configuration files. Insp
 
 ## Project status
 
-The default CMake package version is `0.1.0`. The current test suite covers loading, type conversions, container ordering, struct mapping, and serialization. The build and example below have been verified on Linux with GCC 13, CMake 3.28, and Lua 5.4.6.
+The default CMake package version is `0.1.0`. The current test suite covers loading, type conversions, container ordering, struct mapping, and serialization. The build and example below have been verified on Linux with GCC 13 and CMake 3.28, using both Lua 5.3.0 and Lua 5.4.6.
 
 ## Build and install
 
-Use a C++14 compiler, CMake 3.14 or later, and Lua development files including `lua.hpp`. Lua 5.4 is the recommended version. Run these commands from the repository root to build the shared library, run the tests, and install locally.
+Use a C++14 compiler, CMake 3.14 or later, and development files for **Lua 5.3 or later**, including `lua.hpp`. Lua 5.4 is the recommended version. Run these commands from the repository root to build the shared library, run the tests, and install locally.
 
 ```sh
 cmake -S . -B build -DCMAKE_CXX_STANDARD=14 -DCMAKE_INSTALL_PREFIX="$PWD/install"
@@ -21,7 +21,9 @@ cmake --build build
 cmake --build build --target install
 ```
 
-CMake uses `pkg-config` to locate Lua. For a custom installation, pass `-DLUA_INCLUDE_DIR=...`, `-DLUA_LIBRARY_DIR=...`, and `-DLUA_LIBRARY=...` when configuring. To build a static library, set `-DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON`. To skip building tests, set `-Dgzcfgio_build_test=OFF`.
+CMake searches `pkg-config` for `lua5.4`, `lua5.3`, then `lua` (version 5.3 or later). For a custom installation, pass `-DLUA_INCLUDE_DIR=...`, `-DLUA_LIBRARY_DIR=...`, and `-DLUA_LIBRARY=...` when configuring. Use matching Lua headers and libraries for gzcfgio and your application.
+
+To build a static library, set `-DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON`. To skip building tests, set `-Dgzcfgio_build_test=OFF`.
 
 ## Quick start
 

@@ -8,7 +8,7 @@
 #include <utility>
 #include <functional>
 #include <stdexcept>
-#include <lua.hpp>
+#include "gz_lua.h"
 
 #include "gz_enum_def.h"
 #include "lua_cfg_misc.h"
