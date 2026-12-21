@@ -8,7 +8,6 @@
 #include <utility>
 #include <functional>
 #include <stdexcept>
-#include <cmath>
 #include <lua.hpp>
 
 #include "gz_enum_def.h"
@@ -282,24 +281,9 @@ namespace gz_cfgio {
                     break;
                 case LUA_TNUMBER:
                     if (lua_isinteger(L_, stack_index))
-                    {
-                        auto value = lua_tointeger(L_, stack_index);
-                        // Lua parses the positive literal before applying unary minus.
-                        if (value == LUA_MININTEGER)
-                            os << "(-" << LUA_MAXINTEGER << "-1)";
-                        else
-                            os << value;
-                    }
+                        output_lua_integer(os, lua_tointeger(L_, stack_index));
                     else
-                    {
-                        auto value = lua_tonumber(L_, stack_index);
-                        if (std::isnan(value))
-                            os << "(0/0)";
-                        else if (std::isinf(value))
-                            os << (value > 0 ? "(1/0)" : "(-1/0)");
-                        else
-                            os << value;
-                    }
+                        output_lua_float(os, lua_tonumber(L_, stack_index));
                     break;
                 case LUA_TSTRING:
                 {

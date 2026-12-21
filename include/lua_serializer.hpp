@@ -395,24 +395,28 @@ namespace gz_cfgio {
 		return os;
 	}
 
-	/**
-	 * character specialization, output as integral value
-	 */
 	template <typename OStream, typename T,
-		std::enable_if_t<detail::is_character<T>, bool> = true
+		std::enable_if_t<std::is_integral<T>::value && !std::is_same<T, bool>::value, bool> = true
 	>
 	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
-		os << int(output.content);
+		// Promote characters to numbers without changing other integer widths.
+		using Number = std::conditional_t<detail::is_character<T>, decltype(+output.content), T>;
+		detail::output_lua_integer(os, static_cast<Number>(output.content));
 		return os;
 	}
 
-	/**
-	 * scalar types (exclude enum)specialization
-	 */
+	template <typename OStream, typename T,
+		std::enable_if_t<std::is_floating_point<T>::value, bool> = true
+	>
+	inline OStream& operator<<(OStream& os, const LuaOutputTag<T>& output) {
+		detail::output_lua_float(os, output.content);
+		return os;
+	}
+
 	template <typename OStream, typename T,
 		std::enable_if_t<std::is_scalar<T>::value
 			&& !std::is_enum<T>::value
-			&& !detail::is_character<T>,
+			&& !std::is_arithmetic<T>::value,
 			bool
 		> = true
 	>
@@ -428,8 +432,7 @@ namespace gz_cfgio {
 	inline OStream& output_enum(OStream& os, const E_TYPE& data, detail::priority_tag<0>)
 	{
 		using Enum = std::remove_cv_t<E_TYPE>;
-		//'+' prevent uint8_t being outputed as a character
-		os << +static_cast<std::underlying_type_t<Enum>>(data);
+		detail::output_lua_integer(os, +static_cast<std::underlying_type_t<Enum>>(data));
 		return os;
 	}
 

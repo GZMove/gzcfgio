@@ -1,4 +1,7 @@
 #include <sstream>
+#include <cmath>
+#include <iomanip>
+#include <limits>
 #include <deque>
 #include <list>
 #include <forward_list>
@@ -16,6 +19,44 @@
 #include "test_cfg_lua.h"
 
 using namespace std;
+
+TEST_CASE("C++ and Lua numeric output use the same literals")
+{
+	using namespace gz_cfgio;
+	auto check = [](auto value, const std::string& expected) {
+		std::ostringstream cpp;
+		cpp << std::fixed << std::setprecision(2) << serialize_to_lua(value);
+		REQUIRE_EQ(cpp.str(), expected);
+
+		auto source = "v = " + cpp.str();
+		auto node = LuaCfgIo::LoadBuffer(source.data(), source.size()).At("v");
+		REQUIRE(node.Good());
+		decltype(value) copy{};
+		REQUIRE_EQ(node.GetTo(copy), RetCode::OK);
+		if (std::isnan(value))
+			CHECK(std::isnan(copy));
+		else
+			CHECK_EQ(copy, value);
+
+		std::ostringstream lua;
+		lua << std::fixed << std::setprecision(2);
+		node.OutputLuaValue(lua);
+		CHECK_EQ(lua.str(), cpp.str());
+	};
+
+	check(LUA_MININTEGER, "(-" + std::to_string(LUA_MAXINTEGER) + "-1)");
+	check(42, "42");
+	check(1.5f, "1.50");
+	check(std::numeric_limits<double>::quiet_NaN(), "(0/0)");
+	check(std::numeric_limits<float>::infinity(), "(1/0)");
+	check(-std::numeric_limits<double>::infinity(), "(-1/0)");
+
+	enum class Code : uint8_t { A = 65 };
+	std::ostringstream os;
+	os << serialize_to_lua(Code::A) << ' ' << serialize_to_lua(UINT64_MAX);
+	CHECK_EQ(os.str(), "65 18446744073709551615");
+}
+
 TEST_CASE("lua output test for scalar and C array")
 {
 	using namespace gz_cfgio;
