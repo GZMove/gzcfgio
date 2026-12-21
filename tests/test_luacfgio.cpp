@@ -215,6 +215,82 @@ namespace test_luacfgio {
 #endif
     }
 
+    TEST_CASE("Positional reads follow Lua indices regardless of table traversal order")
+    {
+        const char* buf = R"(
+            reversed = { [2]=22, [1]=11 }
+            sparse = { [1000000000]=33, [1]=11, [4]=22, [0]=99, [-1]=88,
+                       [1.5]=77, ["2"]="metadata", tag="ignore" }
+            nested = { [2]={[2]=44, [1]=33}, [1]=reversed }
+            bad = { [4]="bad", [1]=11 }
+            named = { first=5, second=6, [1]=7, [2]=8 }
+            labels = { a=1, b=2 }
+        )";
+        auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+        REQUIRE(cfg.Good());
+
+        SUBCASE("pair and tuple require each position")
+        {
+            std::pair<int, int> pair;
+            std::tuple<int, int> tuple;
+            REQUIRE_EQ(cfg.At("reversed").GetTo(pair), RetCode::OK);
+            CHECK_EQ(pair.first, 11);
+            CHECK_EQ(pair.second, 22);
+            REQUIRE_EQ(cfg.At("reversed").GetTo(tuple), RetCode::OK);
+            CHECK_EQ(std::get<0>(tuple), 11);
+            CHECK_EQ(std::get<1>(tuple), 22);
+            CHECK_EQ(cfg.At("sparse").GetTo(pair), RetCode::NotFound);
+            CHECK_EQ(cfg.At("sparse").GetTo(tuple), RetCode::NotFound);
+            REQUIRE_EQ(cfg.At("named").GetTo(pair), RetCode::OK);
+            CHECK_EQ(pair.first, 5);
+            CHECK_EQ(pair.second, 6);
+        }
+
+        SUBCASE("sequences skip holes and non-sequence fields")
+        {
+            const std::vector<int> expected{11, 22, 33};
+            auto check = [&](auto& seq) {
+                REQUIRE_EQ(cfg.At("sparse").GetTo(seq), RetCode::OK);
+                CHECK(std::vector<int>(seq.begin(), seq.end()) == expected);
+            };
+            std::vector<int> vec;
+            std::list<int> list;
+            std::deque<int> deque;
+            std::forward_list<int> forward;
+            check(vec);
+            check(list);
+            check(deque);
+            check(forward);
+            CHECK_EQ(cfg.At("bad").GetTo(vec), RetCode::TypeError);
+            std::set<int> items;
+            REQUIRE_EQ(cfg.At("labels").GetTo(items), RetCode::OK);
+            CHECK_EQ(items.size(), 2);
+        }
+
+        SUBCASE("adaptors push in index order")
+        {
+            std::queue<int> queue;
+            std::stack<int> stack;
+            REQUIRE_EQ(cfg.At("reversed").GetTo(queue), RetCode::OK);
+            REQUIRE_EQ(cfg.At("reversed").GetTo(stack), RetCode::OK);
+            REQUIRE_EQ(queue.size(), 2);
+            REQUIRE_EQ(stack.size(), 2);
+            CHECK_EQ(queue.front(), 11);
+            CHECK_EQ(stack.top(), 22);
+        }
+
+        SUBCASE("nested sequences preserve live nodes")
+        {
+            auto held = cfg.AtPath("/nested[2][1]");
+            std::vector<std::vector<int>> result;
+            REQUIRE_EQ(cfg.At("nested").GetTo(result), RetCode::OK);
+            const std::vector<std::vector<int>> expected{{11, 22}, {33, 44}};
+            CHECK(result == expected);
+            CHECK_EQ(held.Get<int>(), 33);
+        }
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+    }
+
     TEST_CASE("AtPath exact decimal exponents")
     {
         const char* buf = R"(

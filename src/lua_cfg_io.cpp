@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
@@ -350,6 +351,37 @@ LuaCfgIo LuaCfgIo::At(const std::string& name) const
 LuaCfgIo LuaCfgIo::At(int64_t index) const
 {
     return AtImpl(LuaKey(index));
+}
+
+RetCode LuaCfgIo::CollectSequenceIndices(std::vector<lua_Integer>& indices) const
+{
+    auto L = lua_nomad_->L();
+    if (!lua_checkstack(L, 2))
+        return RetCode::BadAlloc;
+
+    // A sparse table can contain entries beyond its Lua length. Enumerate
+    // actual positions only, then read their values in ascending index order.
+    struct RestoreStackTop
+    {
+        lua_State* state;
+        int top;
+        ~RestoreStackTop() noexcept { lua_settop(state, top); }
+    } restore{L, lua_gettop(L)};
+
+    lua_pushnil(L);
+    while (lua_next(L, node_->stack_index))
+    {
+        if (lua_isinteger(L, -2))
+        {
+            auto index = lua_tointeger(L, -2);
+            if (index > 0)
+                indices.push_back(index);
+        }
+        lua_pop(L, 1);
+    }
+    if (!std::is_sorted(indices.begin(), indices.end()))
+        std::sort(indices.begin(), indices.end());
+    return RetCode::OK;
 }
 
 LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index) const

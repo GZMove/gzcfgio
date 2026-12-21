@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <utility>
 #include <limits>
+#include <vector>
 
 #include "lua_cfg_nomad.h"
 #include "gz_type_check.h"
@@ -502,7 +504,7 @@ namespace gz_cfgio {
         >
         RetCode GetToContainerWithInsert(C& c, detail::priority_tag<0>) const
         {
-            return GetSimpleContainer(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), std::forward<typename C::value_type>(v)); });
+            return GetSequence(c, [](C& c, typename C::value_type&& v) { c.insert(c.end(), std::forward<typename C::value_type>(v)); });
         }
 
         template <typename C,
@@ -541,7 +543,7 @@ namespace gz_cfgio {
         >
         RetCode GetToImpl(T& c) const
         {
-            return GetSimpleContainer(c, [](T& c, typename T::value_type&& v) { c.push(std::forward<typename T::value_type>(v)); });
+            return GetSequence(c, [](T& c, typename T::value_type&& v) { c.push(std::forward<typename T::value_type>(v)); });
         }
 
         /**
@@ -559,7 +561,7 @@ namespace gz_cfgio {
         {
             auto it = c.end();
             bool it_init = false;
-            return GetSimpleContainer(c, [&it, &it_init](T& c, typename T::value_type&& v) {
+            return GetSequence(c, [&it, &it_init](T& c, typename T::value_type&& v) {
                 if (it_init == false) {
                     it = c.before_begin();
                     it_init = true;
@@ -635,101 +637,53 @@ namespace gz_cfgio {
         template <typename first_type, typename second_type>
         RetCode FillPairFromTable(std::pair<first_type, second_type>& p) const
         {
-            auto L = lua_nomad_->L();
-            //check {"first" = ..., "second" = ...} format first
-            LuaCfgIo child = At("first");
-            if (child.Good())
+            auto first = At("first");
+            if (first.ErrorCode() == RetCode::NotFound)
             {
-                auto ret = child.GetTo(p.first);
-                if (ret != RetCode::OK)
-                    return ret;
-                return At("second").GetTo(p.second);
+                auto ret = At(1).GetTo(p.first);
+                return ret == RetCode::OK ? At(2).GetTo(p.second) : ret;
             }
-
-			//check {..., ...} format
-            /*
-            auto ret = At(1).GetTo(p.first);
-            if (ret == RetCode::OK)
-                return At(2).GetTo(p.second);
-            return ret;
-            */
-            if (lua_checkstack(L, 2))
-            {
-                std::function<RetCode(LuaCfgIo&&)> get_fun[] = {
-                    [this, &p](LuaCfgIo&& cfgio)->RetCode { return cfgio.GetTo(p.first); },
-                    [this, &p](LuaCfgIo&& cfgio)->RetCode { return cfgio.GetTo(p.second); },
-                };
-
-                lua_pushnil(L);  // first key
-                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
-                for (int i = 0; i < 2; i++)
-                {
-                    if (lua_next(L, node_->stack_index) == 0)
-                        return RetCode::NotFound; //element not found
-                    //lua_nomad_->GetChild
-					int stack_top = lua_gettop(L);
-					auto ret = get_fun[i](CreateOrphanFromStack(stack_top));
-                    if (ret != RetCode::OK)
-                        return ret;
-					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-                }
-                //lua_pop(L, 1);//pop the last key;
-
-                return RetCode::OK;
-            }
-            return RetCode::BadAlloc;
-        }
-
-        template <typename T, size_t N>
-        void DoFillTupleElem(T& t, RetCode& ret) const
-        {
-            if (ret != RetCode::OK)
-                return;
-
-            auto L = lua_nomad_->L();
-            if (lua_next(L, node_->stack_index) != 0)
-            {
-                auto& val = std::get<N>(t);
-				int stack_top = lua_gettop(L);
-				ret = CreateOrphanFromStack(stack_top).GetTo(val);
-                if (ret != RetCode::OK)
-                    return;
-				lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-            }
-            else
-                ret = RetCode::NotFound;
-        }
-
-        /**
-         * for the empty tuple
-         */
-        template <size_t... Idx>
-        RetCode FillTupleFromTable(std::tuple<>& t, std::index_sequence<Idx...>) const
-        {
-            return RetCode::OK;
+            auto ret = first.GetTo(p.first);
+            return ret == RetCode::OK ? At("second").GetTo(p.second) : ret;
         }
 
         template <typename T, size_t... Idx>
         RetCode FillTupleFromTable(T& t, std::index_sequence<Idx...>) const
         {
-            auto L = lua_nomad_->L();
-            if (lua_checkstack(L, 2))
+            RetCode ret = RetCode::OK;
+            // Braced initializers evaluate left to right, including in C++14.
+            auto read = [this, &ret](size_t index, auto& element) {
+                if (ret == RetCode::OK)
+                    ret = At(index).GetTo(element);
+                return 0;
+            };
+            (void)std::initializer_list<int>{read(Idx + 1, std::get<Idx>(t))...};
+            return ret;
+        }
+
+        RetCode CollectSequenceIndices(std::vector<lua_Integer>& indices) const;
+
+        template <typename T, typename OP>
+        RetCode GetSequence(T& container, OP append) const
+        {
+            if (type_ != LuaValueType::Table)
+                return RetCode::TypeError;
+
+            std::vector<lua_Integer> indices;
+            auto ret = CollectSequenceIndices(indices);
+            if (ret != RetCode::OK)
+                return ret;
+
+            container = T{};
+            for (auto index : indices)
             {
-                //T t_temp;
-				int stack_top_backup = lua_gettop(L);
-                lua_pushnil(L);  // first key
-                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
-                //auto ret = FillTupleElem(t_temp, std::index_sequence_for<Args...>{});
-                RetCode ret = RetCode::OK;
-                auto dummy = { 0, (DoFillTupleElem<T, Idx>(t, ret), 0) ... };
-                key_keeper.Release();
-				lua_settop(L, stack_top_backup);//pop all the keys and values
+                typename T::value_type value;
+                ret = At(index).GetTo(value);
                 if (ret != RetCode::OK)
                     return ret;
-                //t = std::move(t_temp);
-                return RetCode::OK;
+                append(container, std::move(value));
             }
-            return RetCode::BadAlloc;
+            return RetCode::OK;
         }
 
         template <typename T, typename OP>
@@ -763,7 +717,7 @@ namespace gz_cfgio {
         }
 
         /**
-         * for containers with insert/push/insert_after method
+         * for set-like containers with insert(value)
          */
         template <typename T, typename OP>
         RetCode GetSimpleContainer(T& c, OP op) const
