@@ -2,7 +2,6 @@
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
-#include <cmath>
 #include <limits>
 
 #include "lua_cfg_io.h"
@@ -81,6 +80,92 @@ bool parse_unquoted_token(const std::string& path, size_t& pos, detail::LuaKey& 
     return true;
 }
 
+bool parse_integer_key(const std::string& path, size_t& pos, int64_t& value)
+{
+    const char* begin = path.c_str() + pos;
+    const char* digits = begin;
+    if (*digits == '+' || *digits == '-')
+        ++digits;
+
+    const char* marker = digits;
+    while (*marker >= '0' && *marker <= '9')
+        ++marker;
+
+    char* end = nullptr;
+    if (*marker != '.' && *marker != 'e' && *marker != 'E')
+    {
+        // Keep base detection for ordinary integer keys (including hex and octal).
+        errno = 0;
+        value = std::strtoll(begin, &end, 0);
+        if (end == begin || errno != 0)
+            return false;
+        pos += end - begin;
+        return true;
+    }
+
+    // Treat both sides of the decimal point as a single sequence of digits.
+    const size_t whole = marker - digits;
+    size_t count = whole;
+    if (*marker == '.')
+    {
+        const char* fraction = ++marker;
+        while (*marker >= '0' && *marker <= '9')
+            ++marker;
+        count += marker - fraction;
+    }
+    if (count == 0)
+        return false;
+    auto digit = [digits, whole](size_t i) { return digits[i < whole ? i : i + 1]; };
+
+    size_t first = 0;
+    while (first < count && digit(first) == '0')
+        ++first;
+
+    long long exponent = 0;
+    if (*marker == 'e' || *marker == 'E')
+    {
+        ++marker;
+        const char* start = marker;
+        if (*marker == '+' || *marker == '-')
+            ++marker;
+        if (*marker < '0' || *marker > '9')
+            return false;
+        errno = 0;
+        exponent = std::strtoll(start, &end, 10);
+        if (errno != 0 && first != count)
+            return false;
+        marker = end;
+    }
+    pos += marker - begin;
+    if (first == count)
+    {
+        value = 0;
+        return true;
+    }
+
+    // The shifted point must follow the last nonzero digit and leave at
+    // most 19 integer digits. Check the exponent before adding it.
+    size_t last = count;
+    while (digit(last - 1) == '0')
+        --last;
+    constexpr int max_digits = std::numeric_limits<int64_t>::digits10 + 1;
+    const auto before = static_cast<long long>(whole) - static_cast<long long>(first);
+    const auto significant = static_cast<long long>(last - first);
+    if (significant > max_digits || exponent < significant - before || exponent > max_digits - before)
+        return false;
+
+    std::string decimal;
+    if (*begin == '-')
+        decimal += '-';
+    for (size_t i = first; i < last; ++i)
+        decimal += digit(i);
+    decimal.append(static_cast<size_t>(before + exponent - significant), '0');
+
+    errno = 0;
+    value = std::strtoll(decimal.c_str(), nullptr, 10);
+    return errno == 0;
+}
+
 bool parse_bracket_token(const std::string& path, size_t& pos, detail::LuaKey& out)
 {
     if (pos >= path.size() || path[pos] != '[')
@@ -102,33 +187,10 @@ bool parse_bracket_token(const std::string& path, size_t& pos, detail::LuaKey& o
     }
     else
     {
-        const size_t begin = pos;
-        char* end = nullptr;
-        errno = 0;
-        int64_t value = strtoll(path.c_str() + begin, &end, 0);
-        //strtoll failed
-        if(end == path.c_str() + begin || errno != 0)
+        int64_t value;
+        if (!parse_integer_key(path, pos, value))
             return false;
-        //there's no ']' after the number
-        if(end - path.c_str() >= path.size())
-            return false;
-
-        //if scientific notation
-        if(*end == 'e' || *end == 'E')
-        {
-            double double_value = strtod(path.c_str() + begin, &end);
-            if(end == path.c_str() + begin || errno != 0)
-                return false;
-            if(double_value < static_cast<double>(std::numeric_limits<int64_t>::min()) || double_value > static_cast<double>(std::numeric_limits<int64_t>::max()))
-                return false;
-            double truncated = std::trunc(double_value);
-            if(truncated != double_value)
-                return false;
-            value = static_cast<int64_t>(truncated);
-        }
-
         out = LuaKey(value);
-        pos = end - path.c_str();
     }
 
     skip_spaces(path, pos);

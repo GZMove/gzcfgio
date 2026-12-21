@@ -93,16 +93,24 @@ namespace gz_cfgio {
          * //if the path starts with '/', addressing starts from the global root.
          * auto value2_node = cfg.AtPath("/global_var.b");
          * @endcode
-         * if the key in the Lua code is a integer, it can be represented as a decimal number, a hexadecimal number, or a scientific notation number.
-         * but float key is not supported, because of the precision issue.
+         * Numeric keys must be exact int64_t values. Decimal fractions and exponents
+         * are accepted when the result is integral (e.g. [1.0] or [1.53e3]).
+         * Plain integer keys also support hexadecimal and octal notation.
          * @param path the path of the child node, which is very similar to the way Lua accesses table members
          * @return the child node
          */
         LuaCfgIo AtPath(const std::string& path) const;
-		LuaCfgIo At(int64_t index) const;
+        LuaCfgIo At(int64_t index) const;
         LuaCfgIo At(const std::string& name) const;
         LuaCfgIo operator[](const std::string& name);
         LuaCfgIo operator[](int index);
+
+        // Reject floating-point keys before they can convert to an integer index.
+        template <typename T, std::enable_if_t<std::is_floating_point<T>::value, int> = 0>
+        LuaCfgIo At(T) const = delete;
+
+        template <typename T, std::enable_if_t<std::is_floating_point<T>::value, int> = 0>
+        LuaCfgIo operator[](T) = delete;
 
         bool Good() const noexcept
         {

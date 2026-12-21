@@ -28,6 +28,27 @@ private:
 };
 
 namespace test_luacfgio {
+    template <typename T>
+    using AtResult = decltype(std::declval<const gz_cfgio::LuaCfgIo&>().At(std::declval<T>()));
+
+    template <typename T>
+    using SubscriptResult = decltype(std::declval<gz_cfgio::LuaCfgIo&>()[std::declval<T>()]);
+
+    template <template <typename> class Lookup, typename T, typename = void>
+    struct AcceptsKey : std::false_type {};
+
+    template <template <typename> class Lookup, typename T>
+    struct AcceptsKey<Lookup, T, gz_cfgio::detail::void_t<Lookup<T>>> : std::true_type {};
+
+    template <typename T>
+    constexpr bool rejects_key = !AcceptsKey<AtResult, T>::value && !AcceptsKey<SubscriptResult, T>::value;
+
+    static_assert(rejects_key<float>, "float keys must not truncate");
+    static_assert(rejects_key<double>, "double keys must not truncate");
+    static_assert(rejects_key<long double>, "long double keys must not truncate");
+    static_assert(AcceptsKey<AtResult, int>::value && AcceptsKey<SubscriptResult, int>::value, "integer keys");
+    static_assert(AcceptsKey<AtResult, const char*>::value && AcceptsKey<SubscriptResult, const char*>::value, "string keys");
+
     struct NonDefaultValue {
         explicit NonDefaultValue(int value) : value(value) {}
         NonDefaultValue(const NonDefaultValue&) = delete;
@@ -118,6 +139,58 @@ namespace test_luacfgio {
         CHECK_EQ(cfg.Good(), true);
         CHECK_EQ(cfg.At("aaa").ErrorCode(), RetCode::NotFound);
         //TODO insert sth.
+    }
+
+    TEST_CASE("AtPath exact decimal exponents")
+    {
+        const char* buf = R"(
+            keys = {
+                [1530] = 9, [1] = 10,
+                [14] = 8, [0] = 1, [80] = 2, [-12] = 3,
+                [9007199254740992] = 4, [9007199254740993] = 5,
+                [9223372036854775807] = 6, [-9223372036854775807 - 1] = 7
+            }
+        )";
+        auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));
+        REQUIRE(cfg.Good());
+        auto check_key = [&](const char* key, int expected) {
+            INFO(key);
+            int value = 0;
+            REQUIRE_EQ(cfg.AtPath(string("/keys[") + key + "]").GetTo(value), RetCode::OK);
+            CHECK_EQ(value, expected);
+        };
+        check_key("0e999999999999999999999999", 1);
+        check_key(" +008E+01 ", 2);
+        check_key("-1200e-2", 3);
+        check_key("9007199254740993e0", 5);
+        check_key("9223372036854775807e0", 6);
+        check_key("-92233720368547758080e-1", 7);
+        check_key("0x0e", 8);
+        check_key("1.53e3", 9);
+        check_key("1.0", 10);
+        check_key("0.001e3", 10);
+        check_key("-.1200E+2", 3);
+        check_key("800.00e-1", 2);
+        check_key("80.", 2);
+        check_key("-0.000", 1);
+        check_key("9.007199254740993e15", 5);
+        check_key("9.223372036854775807e18", 6);
+        check_key("-9.223372036854775808e18", 7);
+
+        for (const char* key : {
+            ".", ".e1", "1..0", "1.0e+", "1.5", "1.53e1", "0.001e2",
+            "9.223372036854775808e18", "-9.223372036854775809e18",
+            "9007199254740993.0000000000000001", "1.0e-9223372036854775808",
+            "9223372036854775808e0", "-9223372036854775809e0",
+            "922337203685477581e1", "-922337203685477581e1",
+            "90071992547409921e-1", "1e19", "1e-1",
+            "1e999999999999999999999999", "1e-999999999999999999999999",
+            "e2", "1e", "0e+", "1e-", "1e 2", "1e--1", "1e2x"
+        })
+        {
+            INFO(key);
+            CHECK_EQ(cfg.AtPath(string("/keys[") + key + "]").ErrorCode(), RetCode::ParamError);
+        }
     }
 
     TEST_CASE("AtPath test")
