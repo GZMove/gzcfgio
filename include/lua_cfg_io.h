@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <utility>
@@ -9,12 +10,11 @@
 #include "lua_cfg_nomad.h"
 #include "gz_type_check.h"
 
-//when convert lua value to an integer C++ type value, if the lua value is a number but not an integer, 
-//by default, return type error, instead of converting it to integer by truncation, which is the behavior of lua_tointeger. 
-//This is to avoid some unexpected conversion, for example, when user mistakenly put a float value in config for an integer field, 
-//and the float value can be converted to integer by truncation, which may cause unexpected behavior but no error reported. 
-//With this macro defined to 0, it will try to convert number to integer by truncation when the lua value is a number but not an integer,
-//and return OK if the conversion is successful.
+// By default, GetInteger accepts only Lua integers.
+// Set GZCFGIO_STRICT_INTEGER to 0 to also accept floats and numeric strings
+// that lua_tointegerx can convert to lua_Integer (e.g. 1.0 and "42").
+// Fractional values such as 1.5 return RetCode::TypeError without truncation.
+// In both modes, integers outside the target C++ type's range return RetCode::OutOfRange.
 #ifndef GZCFGIO_STRICT_INTEGER
 #define GZCFGIO_STRICT_INTEGER 1
 #endif
@@ -101,16 +101,26 @@ namespace gz_cfgio {
          */
         LuaCfgIo AtPath(const std::string& path) const;
         LuaCfgIo At(int64_t index) const;
+
+        template <typename T,
+            std::enable_if_t<std::is_unsigned<T>::value, bool> = true
+        >
+        LuaCfgIo At(T index) const
+        {
+            if(!Good())
+                return LuaCfgIo(error_code_);
+
+            if (index > std::numeric_limits<int64_t>::max())
+                return LuaCfgIo(RetCode::OutOfRange);
+
+            return At(static_cast<int64_t>(index));
+        }
+
         LuaCfgIo At(const std::string& name) const;
-        LuaCfgIo operator[](const std::string& name);
-        LuaCfgIo operator[](int index);
 
         // Reject floating-point keys before they can convert to an integer index.
         template <typename T, std::enable_if_t<std::is_floating_point<T>::value, int> = 0>
         LuaCfgIo At(T) const = delete;
-
-        template <typename T, std::enable_if_t<std::is_floating_point<T>::value, int> = 0>
-        LuaCfgIo operator[](T) = delete;
 
         bool Good() const noexcept
         {
@@ -184,6 +194,9 @@ namespace gz_cfgio {
 
         /**
          * @brief Write the current value as Lua source.
+         * @note The caller controls numeric formatting, including precision and integer base.
+         * For float round trips, use the classic locale, std::defaultfloat, std::showpoint
+         * and std::setprecision(std::numeric_limits<lua_Number>::max_digits10).
          * @throws std::length_error If serialization would expand more than 64 nested tables.
          * @throws std::runtime_error If the required Lua stack space cannot be reserved.
          * @note The Lua stack is restored on C++ exceptions. The stream may contain partial output.
@@ -219,11 +232,16 @@ namespace gz_cfgio {
             auto const stack_index = node_->stack_index;
             #if GZCFGIO_STRICT_INTEGER
             if (lua_isinteger(L, stack_index))
-            #else
-            if (lua_isnumber(L, stack_index))
-            #endif
             {
                 auto read_int = lua_tointeger(L, stack_index);
+            #else
+            if (lua_isnumber(L, stack_index))
+            {
+                int success = 0;
+                auto read_int = lua_tointegerx(L, stack_index, &success);
+                if(!success)
+                    return RetCode::TypeError;
+            #endif
                 using Limits = std::numeric_limits<Integer>;
                 if (Limits::is_signed)
                 {
@@ -275,7 +293,16 @@ namespace gz_cfgio {
             auto const stack_index = node_->stack_index;
             if (lua_isnumber(L, stack_index))
             {
-                data = static_cast<Float>(lua_tonumber(L, stack_index));
+                auto value = lua_tonumber(L, stack_index);
+                using Limits = std::numeric_limits<Float>;
+
+                // Preserving NaN and signed infinities requires IEEE 754 support
+                // in both lua_Number and Float. Only finite values are range-checked.
+                if (std::isfinite(value) &&
+                    (value < Limits::lowest() || value > Limits::max()))
+                    return RetCode::OutOfRange;
+
+                data = static_cast<Float>(value);
                 return RetCode::OK;
             }
             //else if (lua_isnil(L, stack_index_))
@@ -329,6 +356,15 @@ namespace gz_cfgio {
         RetCode GetToImpl(T& data) const
         {
 			return GetNumber(data);
+        }
+
+        RetCode GetToImpl(bool& data) const
+        {
+            if (type_ != LuaValueType::Boolean)
+                return GetInteger(data);
+
+            data = lua_toboolean(lua_nomad_->L(), node_->stack_index) != 0;
+            return RetCode::OK;
         }
 
         /**

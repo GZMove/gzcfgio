@@ -352,22 +352,6 @@ LuaCfgIo LuaCfgIo::At(int64_t index) const
     return AtImpl(LuaKey(index));
 }
 
-LuaCfgIo LuaCfgIo::operator[](const std::string& name)
-{
-    assert(lua_nomad_);
-    LuaValueNode* n;
-    auto ret = lua_nomad_->GetChild(node_, LuaKey(name), n);
-    switch (ret)
-    {
-    case RetCode::NotFound:
-        ret = lua_nomad_->NewKey(name, n);
-    case RetCode::OK:
-        return LuaCfgIo(lua_nomad_, n);
-    default:
-        return LuaCfgIo(ret);
-    }
-}
-
 LuaCfgIo LuaCfgIo::CreateOrphanFromStack(int stack_index) const
 {
     assert(lua_nomad_);

@@ -428,7 +428,8 @@ namespace gz_cfgio {
 	inline OStream& output_enum(OStream& os, const E_TYPE& data, detail::priority_tag<0>)
 	{
 		using Enum = std::remove_cv_t<E_TYPE>;
-		os << static_cast<std::underlying_type_t<Enum>>(data);
+		//'+' prevent uint8_t being outputed as a character
+		os << +static_cast<std::underlying_type_t<Enum>>(data);
 		return os;
 	}
 

@@ -178,6 +178,9 @@ void LuaCfgNomad::Release(LuaValueNode*& node) noexcept
 
 RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const LuaKey& key, LuaValueNode* &child, int stack_index)
 {
+    if (parent != &global_parent_ && !lua_istable(L_, parent->stack_index))
+        return RetCode::TypeError;
+
     auto child_iter = parent->children.find(key);
     if (child_iter != parent->children.end())
     {
@@ -188,14 +191,17 @@ RetCode LuaCfgNomad::GetChild(LuaValueNode* parent, const LuaKey& key, LuaValueN
     bool new_lua_stack = stack_index <= 0;
 	if (stack_index <= 0) //if stack index is not provided, try to get it from lua stack
     {
-        if (lua_checkstack(L_, 1))
+        if (lua_checkstack(L_, 2))
         {
             int type = LUA_TNIL;
             if (parent == &global_parent_)
             {
                 if(!key.IsString())
                     return RetCode::ParamError;
-                type = lua_getglobal(L_, key.StringValue().c_str());
+                lua_pushglobaltable(L_);
+                lua_pushlstring(L_, key.StringValue().data(), key.StringValue().size());
+                type = lua_gettable(L_, -2);
+                lua_remove(L_, -2);
             }
             else
             {
@@ -261,9 +267,3 @@ RetCode LuaCfgNomad::CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack
 
     return RetCode::OK;
 }
-
-RetCode LuaCfgNomad::NewKey(const std::string& name, LuaValueNode* &n)
-{
-    throw "Not implemented yet";
-}
-

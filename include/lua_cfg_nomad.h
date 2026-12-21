@@ -8,6 +8,7 @@
 #include <utility>
 #include <functional>
 #include <stdexcept>
+#include <cmath>
 #include <lua.hpp>
 
 #include "gz_enum_def.h"
@@ -223,8 +224,6 @@ namespace gz_cfgio {
             RetCode GetChild(LuaValueNode* parent, const LuaKey& key, LuaValueNode*& child, int stack_index = 0);
             RetCode CreateOrphanFromLuaStack(LuaValueNode*& ret_node, int stack_index);
 
-            RetCode NewKey(const std::string& name, LuaValueNode*& n);
-
             template <typename OStream>
             void OutputLuaValue(OStream& os, LuaValueNode* node, const char* indent_unit = nullptr) const
             {
@@ -284,11 +283,22 @@ namespace gz_cfgio {
                 case LUA_TNUMBER:
                     if (lua_isinteger(L_, stack_index))
                     {
-                        os << lua_tointeger(L_, stack_index);
+                        auto value = lua_tointeger(L_, stack_index);
+                        // Lua parses the positive literal before applying unary minus.
+                        if (value == LUA_MININTEGER)
+                            os << "(-" << LUA_MAXINTEGER << "-1)";
+                        else
+                            os << value;
                     }
                     else
                     {
-                        os << lua_tonumber(L_, stack_index);
+                        auto value = lua_tonumber(L_, stack_index);
+                        if (std::isnan(value))
+                            os << "(0/0)";
+                        else if (std::isinf(value))
+                            os << (value > 0 ? "(1/0)" : "(-1/0)");
+                        else
+                            os << value;
                     }
                     break;
                 case LUA_TSTRING:
