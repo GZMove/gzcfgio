@@ -169,6 +169,17 @@ cfg.At("server").OutputLuaValue(os);
 
 `std::showpoint` 可以保留整数值的浮点形式。使用 `serialize_to_lua()` 时，应按待输出的 C++ 浮点类型选择 `max_digits10`。提高输出精度无法让超出 `lua_Integer` 范围的整数以 Lua 整数形式读回。
 
+## 第三方依赖
+
+| 依赖 | 许可证 | 用途 |
+| --- | --- | --- |
+| [Lua](https://www.lua.org/) 5.3 或更高版本 | [MIT](https://www.lua.org/license.html) | 外部依赖，用于执行配置脚本和访问 Lua 值 |
+| [doctest 2.4.12](https://github.com/doctest/doctest/tree/v2.4.12) | [MIT](thirdparty/doctest/LICENSE.txt) | 随源码提供，仅用于单元测试 |
+
+Lua 5.3.0 © 1994–2015 Lua.org, PUC-Rio。Lua 5.4.6 © 1994–2023 Lua.org, PUC-Rio。如果随产品分发 Lua，请附上实际分发版本的版权声明和许可证。
+
+doctest © 2016–2023 Viktor Kirilov。[doctest 头文件](thirdparty/doctest/doctest.h)注明，部分代码来自 Catch2 和 lest，采用 [Boost Software License 1.0](thirdparty/doctest/LICENSE_1_0.txt)。
+
 ## 许可证
 
-[MIT](LICENSE)
+gzcfgio 采用 [MIT 许可证](LICENSE)。

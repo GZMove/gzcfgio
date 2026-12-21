@@ -169,6 +169,17 @@ cfg.At("server").OutputLuaValue(os);
 
 `std::showpoint` keeps whole-valued floats in floating-point form. For `serialize_to_lua()`, select `max_digits10` for the C++ floating-point type being written. Increasing precision cannot make an integer outside the `lua_Integer` range round-trip as a Lua integer.
 
+## Third-party dependencies
+
+| Dependency | License | Use |
+| --- | --- | --- |
+| [Lua](https://www.lua.org/) 5.3 or later | [MIT](https://www.lua.org/license.html) | External library for executing configuration scripts and accessing Lua values |
+| [doctest 2.4.12](https://github.com/doctest/doctest/tree/v2.4.12) | [MIT](thirdparty/doctest/LICENSE.txt) | Bundled with the source tree for unit tests only |
+
+Lua 5.3.0 © 1994–2015 Lua.org, PUC-Rio. Lua 5.4.6 © 1994–2023 Lua.org, PUC-Rio. If you redistribute Lua, include the copyright notice and license from the version you ship.
+
+doctest © 2016–2023 Viktor Kirilov. The [doctest header](thirdparty/doctest/doctest.h) credits Catch2 and lest for portions of the code covered by the [Boost Software License 1.0](thirdparty/doctest/LICENSE_1_0.txt).
+
 ## License
 
-[MIT](LICENSE)
+gzcfgio is licensed under the [MIT License](LICENSE).
