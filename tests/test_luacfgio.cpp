@@ -92,6 +92,38 @@ namespace test_luacfgio {
     using namespace std;
     using namespace gz_cfgio;
 
+    TEST_CASE("LuaKey assignment preserves the active union member")
+    {
+        using gz_cfgio::detail::LuaKey;
+        const LuaKey keys[] = {
+            LuaKey(int64_t(-7)), LuaKey(int64_t(42)), LuaKey("short"), LuaKey(std::string(128, 'x'))
+        };
+        for (const auto& initial : keys)
+        {
+            for (const auto& expected : keys)
+            {
+                LuaKey copy(initial);
+                copy = expected;
+                CHECK(copy == expected);
+
+                LuaKey source(expected);
+                LuaKey moved(initial);
+                moved = std::move(source);
+                CHECK(moved == expected);
+                source = initial;
+                CHECK(source == initial);
+                CHECK(moved == expected);
+            }
+
+            LuaKey key(initial);
+            auto& alias = key;
+            key = alias;
+            CHECK(key == initial);
+            key = std::move(alias);
+            CHECK(key == initial);
+        }
+    }
+
     TEST_CASE("Load buffer test")
     {
         const char* buf = R"(a = 1; b = 2.0; c = 'string'; d = {1.1, 1.2, nil, 1.4, a=1, 1.6})";

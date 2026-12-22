@@ -4,6 +4,7 @@
 #include <map>
 #include <stack>
 #include <cstdint>
+#include <new>
 #include <string>
 #include <utility>
 #include <functional>
@@ -62,14 +63,8 @@ namespace gz_cfgio {
                 if (this == &other)
                     return *this;
 
-                this->~LuaKey();
-                key_type_ = other.key_type_;
-                if (key_type_ == KeyType::Integer)
-                    key_.integer_key = other.key_.integer_key;
-                else
-                    new (&key_.string_key) std::string(other.key_.string_key);
-
-                return *this;
+                // Finish the potentially throwing copy before switching union members.
+                return *this = LuaKey(other);
             }
 
             LuaKey& operator=(LuaKey&& other) noexcept
@@ -77,13 +72,18 @@ namespace gz_cfgio {
                 if (this == &other)
                     return *this;
 
-                this->~LuaKey();
-                key_type_ = other.key_type_;
-                if (key_type_ == KeyType::Integer)
+                if (other.IsInteger())
+                {
+                    if (IsString())
+                        key_.string_key.~basic_string();
                     key_.integer_key = other.key_.integer_key;
+                }
+                else if (IsString())
+                    key_.string_key = std::move(other.key_.string_key);
                 else
                     new (&key_.string_key) std::string(std::move(other.key_.string_key));
 
+                key_type_ = other.key_type_;
                 return *this;
             }
 
