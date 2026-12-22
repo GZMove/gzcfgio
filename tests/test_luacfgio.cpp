@@ -1817,7 +1817,46 @@ namespace test_luacfgio {
         {etest_5, "etest_5"}
         })
 
-        TEST_CASE("Enum test")
+    TEST_CASE("Map conversion preserves the original value error")
+    {
+        const char buf[] = R"(
+            limits = {a = 256}
+            pairs = {{"a", 256}}
+            invalid_enum = {a = "unknown"}
+            missing_field = {a = {"fake", {value = 123}}}
+            numeric_name = {["1"] = 42}
+            mixed = {a = 1, {"b", 2}}
+        )";
+        auto cfg = LuaCfgIo::LoadBuffer(buf, sizeof(buf) - 1);
+        REQUIRE(cfg.Good());
+
+        auto check = [&](const char* name, auto& target, RetCode expected) {
+            INFO(std::string(name));
+            auto node = cfg.At(name);
+            REQUIRE(node.Good());
+            auto top = LuaCfgIoTestHelper(cfg).StackTop();
+            CHECK_EQ(node.GetTo(target), expected);
+            CHECK_EQ(node.LastConversionCode(), expected);
+            CHECK_EQ(node.ErrorCode(), RetCode::OK);
+            CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), top);
+        };
+        std::map<std::string, uint8_t> limits{{"old", 7}};
+        check("limits", limits, RetCode::OutOfRange);
+        check("pairs", limits, RetCode::OutOfRange);
+        check("mixed", limits, RetCode::TypeError);
+        REQUIRE_EQ(limits.size(), 1);
+        CHECK_EQ(limits.at("old"), 7);
+        std::unordered_map<std::string, ETestStr> enums;
+        check("invalid_enum", enums, RetCode::NotMatch);
+        std::multimap<std::string, NonDefaultValueArgs> objects;
+        check("missing_field", objects, RetCode::NotFound);
+        CHECK(objects.empty());
+        check("numeric_name", limits, RetCode::OK);
+        CHECK_EQ(limits.at("1"), 42);
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+    }
+
+    TEST_CASE("Enum test")
     {
         const char* buf = "etest = 1 \n eteststr = 'etest_5' test0='nomatch' testdouble=1.123";
         auto cfg = LuaCfgIo::LoadBuffer(buf, strlen(buf));

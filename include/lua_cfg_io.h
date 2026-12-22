@@ -731,91 +731,65 @@ namespace gz_cfgio {
             return CommonGetTableFlow(c, std::bind(&LuaCfgIo::FillSimpleContainerFromTable<T, OP>, this, _1, _2), op);
         }
 
-        template <typename T>
-        RetCode FillMapFromTable(T& container, detail::priority_tag<0>) const
+        template <typename Pair>
+        RetCode ReadMapEntry(Pair& entry, int&, std::false_type) const
         {
+            return GetTo(entry);
+        }
+
+        template <typename Pair>
+        RetCode ReadMapEntry(Pair& entry, int& outer_key_type, std::true_type) const
+        {
+            // lua_next leaves the key directly below this value on the stack.
             auto L = lua_nomad_->L();
-            if (lua_checkstack(L, 2))
-            {
-                //try the other format : {{<key>, <value>}, {{<key>, <value>}}}
-				//int stack_top_backup = lua_gettop(L);
-				auto const stack_index = node_->stack_index;
-                lua_pushnil(L);  // first key
-                LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
-                while (lua_next(L, stack_index) != 0)
-                {
-                    std::pair<typename T::key_type, typename T::mapped_type> temp_pair;
-					int stack_top = lua_gettop(L);
-					auto ret = CreateOrphanFromStack(stack_top).GetTo(temp_pair);
-                    if (ret != RetCode::OK)
-                    {
-						//lua_settop(L, stack_top_backup);
-                        return ret;
-                    }
-					//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-                    container.insert(std::move(temp_pair));
-                }
-                return RetCode::OK;
-            }
-            return RetCode::BadAlloc;
-        }
+            const int key_index = node_->stack_index - 1;
+            // Select the format from the outer keys, never from a conversion error.
+            const int key_type = lua_type(L, key_index);
+            if (outer_key_type == LUA_TNONE)
+                outer_key_type = key_type;
+            else if (outer_key_type != key_type)
+                return RetCode::TypeError;
 
-        template <typename T,
-            std::enable_if_t<detail::is_str_key_pair<typename T::value_type>::value, bool> = true
-        >
-        RetCode FillMapFromTable(T& container, detail::priority_tag<1>) const
-        {
-            auto lua_native_str_key_format = [this, &container]()->RetCode {
-                auto L = lua_nomad_->L();
-                if (lua_checkstack(L, 2))
-                {
-					int stack_top_backup = lua_gettop(L);
-					auto const stack_index = node_->stack_index;
-                    lua_pushnil(L);  // first key
-                    LuaCfgIo key_keeper = CreateOrphanFromStack(lua_gettop(L));
-                    while (lua_next(L, stack_index) != 0)
-                    {
-                        if (lua_type(L, -2) != LUA_TSTRING)//check key type
-                        {
-							lua_settop(L, stack_top_backup);
-                            return RetCode::TypeError;
-                        }
-                        typename T::key_type key;
-                        typename T::mapped_type val;
+            if (key_type != LUA_TSTRING)
+                return lua_isinteger(L, key_index) ? GetTo(entry) : RetCode::TypeError;
 
-						int stack_top = lua_gettop(L);
-						auto ret = CreateOrphanFromStack(stack_top).GetTo(val);
-                        if (ret != RetCode::OK)
-                        {
-							//lua_settop(L, stack_top_backup);
-                            return ret;
-                        }
-						//lua_settop(L, stack_top - 1);//pop the value in case of stack_top was not referenced by AtImpl
-                        size_t len;
-                        const char* temp = lua_tolstring(L, -1, &len);
-                        len = len / sizeof(typename T::key_type::value_type);
-                        key.assign(reinterpret_cast<const typename T::key_type::value_type*>(temp), len);
-                        container.insert({ std::move(key), std::move(val) });
-                    }
-                    return RetCode::OK;
-                }
-                return RetCode::BadAlloc;
-            };
-
-            if (lua_native_str_key_format() != RetCode::OK)
-                return FillMapFromTable(container, detail::priority_tag<0>{});
-            return RetCode::OK;
+            size_t len;
+            const char* key = lua_tolstring(L, key_index, &len);
+            using Char = typename Pair::first_type::value_type;
+            entry.first.assign(reinterpret_cast<const Char*>(key), len / sizeof(Char));
+            return GetTo(entry.second);
         }
 
         template <typename T>
-        RetCode GetMapContainer(T& c) const
+        RetCode GetMapContainer(T& container) const
         {
-            using namespace std::placeholders;
-            T c_temp;
-            auto ret = CommonGetTableFlow(c_temp, [this](T& c, void*) {return FillMapFromTable(c, detail::priority_tag<1>{}); }, nullptr);
-            if (ret == RetCode::OK)
-                c = std::move(c_temp);
-            return ret;
+            if (type_ != LuaValueType::Table)
+                return RetCode::TypeError;
+
+            auto L = lua_nomad_->L();
+            if (!lua_checkstack(L, 2))
+                return RetCode::BadAlloc;
+
+            using Entry = std::pair<typename T::key_type, typename T::mapped_type>;
+            using StringKey = detail::is_str_key_pair<Entry>;
+            int outer_key_type = LUA_TNONE;
+            T result;
+            lua_pushnil(L);
+            auto key_keeper = CreateOrphanFromStack(lua_gettop(L));
+            while (lua_next(L, node_->stack_index) != 0)
+            {
+                auto value = CreateOrphanFromStack(lua_gettop(L));
+                if (!value.Good())
+                    return value.ErrorCode();
+
+                Entry entry;
+                auto ret = value.ReadMapEntry(entry, outer_key_type, StringKey{});
+                if (ret != RetCode::OK)
+                    return ret;
+                result.insert(std::move(entry));
+            }
+            container = std::move(result);
+            return RetCode::OK;
         }
 
         template <typename T,
