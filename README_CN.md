@@ -123,6 +123,8 @@ cmake --build demo/build
 
 `GetTo(value)` 返回 `RetCode`。用 `RetCode::OK` 判断是否成功，用 `rc_to_str(rc)` 获取错误描述。常见错误包括字段缺失（`NotFound`）、类型不匹配（`TypeError`）、数值越界（`OutOfRange`）和路径语法错误（`ParamError`）。读取复合对象失败时，部分字段可能已经更新。若需保留旧配置，请先读入临时对象，成功后再替换。
 
+`Good()` 和 `ErrorCode()` 只反映节点加载或查找是否成功。用 `LastConversionCode()` 查询当前节点句柄最近一次 `Get<T>()`、`GetTo()` 或隐式转换的结果。初始值为 `RetCode::OK`，重试成功后恢复为 `OK`。转换失败后，仍可继续读取该节点、访问子节点或导出原值。
+
 ### 类型映射与导出
 
 - 在结构体所在的命名空间中使用 `GZCFGIOLUA_DEFINE_BRIDGE`，同时生成读取和输出函数。如需访问私有成员，在类内使用 `GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE`。
@@ -132,6 +134,14 @@ cmake --build demo/build
 更多示例见[配置读取测试](tests/test_luacfgio.cpp)和[序列化测试](tests/test_lua_serializer.cpp)。
 
 ## 使用约束
+
+### 在 C++ 中修改 Lua 配置
+
+`LuaCfgIo` 目前只提供对已加载配置值的只读访问。例如，调用 `GetTo(server)` 后修改 C++ 对象的 `server.port`，不会更新 Lua 表，也不会改写原始 Lua 配置脚本。如需保存修改后的配置，可用 `serialize_to_lua(server, "server")` 将新的 Lua 赋值语句写入文件。新生成的代码不会保留原脚本中的注释和表达式。
+
+### multimap 中重复键的顺序
+
+将 Lua 键值对数组读入 `std::multimap` 或 `std::unordered_multimap` 时，gzcfgio 使用 `lua_next()` 遍历，**不保证同一键下的值按原数组索引顺序排列**。例如，读取 `{{"a", 1}, {"a", 2}}` 后，键 `"a"` 的两个值都会保留，但 `equal_range("a")` 可能先返回 `1`，也可能先返回 `2`。如果需要保留原数组的索引顺序，可将该示例读入 `std::vector<std::pair<std::string, int>>`。
 
 ### Lua 脚本执行与元方法
 
@@ -168,6 +178,20 @@ cfg.At("server").OutputLuaValue(os);
 ```
 
 `std::showpoint` 可以保留整数值的浮点形式。使用 `serialize_to_lua()` 时，应按待输出的 C++ 浮点类型选择 `max_digits10`。提高输出精度无法让超出 `lua_Integer` 范围的整数以 Lua 整数形式读回。
+
+### 宽字符串的二进制表示
+
+gzcfgio 按本机原始字节存储 `std::wstring`、`std::u16string` 和 `std::u32string` 类型的值及 map 键，保留内嵌的空字符，不进行编码转换。读写双方的字符宽度、字节序和字符表示必须一致。跨平台传递文本时，建议使用 `std::string` 并约定 UTF-8 等编码。
+
+如果 Lua 字符串的字节数不是 `sizeof(CharT)` 的整数倍，读取字符串、map 键或字符数组时会返回 `RetCode::TypeError`。C 风格字符串在输出时遇到第一个空字符就会停止。如需保留内嵌的空字符，请使用 `std::basic_string`。
+
+## 已知问题
+
+### 普通 map 遇到重复键时保留的值不确定
+
+将键值对数组读入 `std::map` 或 `std::unordered_map` 时，每个键只保留遍历时遇到的第一个值。由于 Lua 的 `lua_next()` 不保证按索引顺序遍历，读取 `{{"x", 11}, {"x", 22}}` 后，键 `"x"` 对应的值可能是 `11`，也可能是 `22`，且不会报错。
+
+建议确保键唯一，或先按索引顺序将键值对读入 `std::vector<std::pair<std::string, int>>`，再自行处理重复键。
 
 ## 第三方依赖
 

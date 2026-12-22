@@ -123,6 +123,8 @@ The first line is `-- localhost:8080/health`. The remaining output is a Lua assi
 
 `GetTo(value)` returns a `RetCode`. Check for `RetCode::OK` and use `rc_to_str(rc)` for diagnostics. Common errors include `NotFound` for missing fields, `TypeError` for incompatible types, `OutOfRange` for numeric overflow, and `ParamError` for malformed paths. A failed composite read may update some fields. Read into a temporary object if you need to keep the previous configuration on failure.
 
+`Good()` and `ErrorCode()` report whether loading or looking up the node succeeded. Use `LastConversionCode()` to check the most recent `Get<T>()`, `GetTo()`, or implicit conversion on that handle. It starts at `RetCode::OK` and returns to `OK` after a successful retry. A conversion failure leaves the node available for further reads, child lookups, and export.
+
 ### Map and export data
 
 - Define `GZCFGIOLUA_DEFINE_BRIDGE` next to the struct in its namespace. It generates both reading and writing functions. For private members, use `GZCFGIOLUA_DEFINE_BRIDGE_INTRUSIVE` inside the class.
@@ -132,6 +134,14 @@ The first line is `-- localhost:8080/health`. The remaining output is a Lua assi
 See [configuration tests](tests/test_luacfgio.cpp) and [serialization tests](tests/test_lua_serializer.cpp) for more examples.
 
 ## Usage constraints
+
+### Editing Lua configurations from C++
+
+The `LuaCfgIo` API currently provides read-only access to loaded configuration values. For example, changing `server.port` in the C++ object after `GetTo(server)` leaves both the Lua table and the original script unchanged. To save the updated configuration, use `serialize_to_lua(server, "server")` to write a new Lua assignment to a file. This creates fresh Lua source and does not preserve the original comments or expressions.
+
+### Duplicate keys in multimaps
+
+When reading a Lua array of key-value pairs into `std::multimap` or `std::unordered_multimap`, gzcfgio uses `lua_next()`, which can visit entries out of index order. For example, `{{"a", 1}, {"a", 2}}` preserves both values for `"a"`, but `equal_range("a")` may yield them in either order. If order matters, read the array into `std::vector<std::pair<std::string, int>>` to preserve the Lua index order.
 
 ### Lua execution and metamethods
 
@@ -168,6 +178,20 @@ cfg.At("server").OutputLuaValue(os);
 ```
 
 `std::showpoint` keeps whole-valued floats in floating-point form. For `serialize_to_lua()`, select `max_digits10` for the C++ floating-point type being written. Increasing precision cannot make an integer outside the `lua_Integer` range round-trip as a Lua integer.
+
+### Wide strings as binary data
+
+gzcfgio stores `std::wstring`, `std::u16string`, and `std::u32string` values and map keys as native bytes, including embedded nulls. It performs no text conversion. Readers and writers must agree on the character width, byte order, and representation. For portable text, use `std::string` with an agreed encoding such as UTF-8.
+
+If the Lua string length in bytes is not a multiple of `sizeof(CharT)`, reading a string, map key, or character array returns `RetCode::TypeError`. C-style strings stop at the first null character on output. Use `std::basic_string` to preserve embedded nulls.
+
+## Known issues
+
+### Duplicate keys in maps can select different values
+
+When reading an array of key-value pairs into `std::map` or `std::unordered_map`, only the first value encountered for each key is retained. Lua's `lua_next()` does not guarantee index order, so `{{"x", 11}, {"x", 22}}` may yield either `11` or `22` for `"x"` without reporting an error.
+
+Use unique keys or read the pairs into `std::vector<std::pair<std::string, int>>` in index order and handle duplicates explicitly.
 
 ## Third-party dependencies
 
