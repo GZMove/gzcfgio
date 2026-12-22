@@ -222,41 +222,38 @@ LuaCfgIo LuaCfgIo::LoadBuffer(const char* buf, size_t len, std::string* error_in
 
 LuaCfgIo::LuaCfgIo(LuaCfgIo&& other) noexcept
     : lua_nomad_(std::move(other.lua_nomad_))
-    , node_(other.node_)
-    , error_code_(other.error_code_)
-	, type_(other.type_)
-	//, L(other.L)
-	//, stack_index_(other.stack_index_)
+    , node_(std::exchange(other.node_, nullptr))
+    , node_status_(std::exchange(other.node_status_, RetCode::Invalid))
+    , last_conversion_code_(std::exchange(other.last_conversion_code_, RetCode::OK))
+    , type_(std::exchange(other.type_, LuaValueType::NONE))
 {
-    other.type_ = LuaValueType::NONE;
-    other.error_code_ = RetCode::Invalid;
 }
 
 LuaCfgIo& LuaCfgIo::operator=(LuaCfgIo&& other) noexcept
 {
-    Release();
-	lua_nomad_ = std::move(other.lua_nomad_);
-	node_ = other.node_;
-	error_code_ = other.error_code_;
-	type_ = other.type_;
-	//L = other.L;
-	//stack_index_ = other.stack_index_;
-    other.type_ = LuaValueType::NONE;
-    other.error_code_ = RetCode::Invalid;
+    if (this != &other)
+    {
+        Release();
+        lua_nomad_ = std::move(other.lua_nomad_);
+        node_ = std::exchange(other.node_, nullptr);
+        node_status_ = std::exchange(other.node_status_, RetCode::Invalid);
+        last_conversion_code_ = std::exchange(other.last_conversion_code_, RetCode::OK);
+        type_ = std::exchange(other.type_, LuaValueType::NONE);
+    }
     return *this;
 }
 
 LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node)
     : lua_nomad_(p)
     , node_(node)
-    , error_code_(RetCode::Invalid)
+    , node_status_(RetCode::Invalid)
 	//, L(p ? p->L() : nullptr)
 	//, stack_index_(node_ ? node_->stack_index : 0)
 {
     if (p)
     {
         p->AddRef(node_);
-        error_code_ = RetCode::OK;
+        node_status_ = RetCode::OK;
         if (node_)
         {
 			if (node_->stack_index == 0)
@@ -270,7 +267,7 @@ LuaCfgIo::LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode*
 }
 
 LuaCfgIo::LuaCfgIo(RetCode err_code)
-    : error_code_(err_code)
+    : node_status_(err_code)
 {
 }
 
@@ -282,13 +279,15 @@ void LuaCfgIo::Release() noexcept
         lua_nomad_->Release(node_);
         lua_nomad_.reset();
     }
-    error_code_ = RetCode::Invalid;
+    node_status_ = RetCode::Invalid;
+    last_conversion_code_ = RetCode::OK;
+    type_ = LuaValueType::NONE;
 }
 
 LuaCfgIo LuaCfgIo::AtImpl(const detail::LuaKey& key, int stack_index) const
 {
     if(!Good())
-        return LuaCfgIo(error_code_);
+        return LuaCfgIo(node_status_);
     LuaValueNode* n;
     auto ret = lua_nomad_->GetChild(node_, key, n, stack_index);
     if (ret != RetCode::OK)
@@ -299,7 +298,7 @@ LuaCfgIo LuaCfgIo::AtImpl(const detail::LuaKey& key, int stack_index) const
 LuaCfgIo LuaCfgIo::AtPath(const std::string& path) const
 {
     if(!Good())
-        return LuaCfgIo(error_code_);
+        return LuaCfgIo(node_status_);
 
     if (path.empty())
     {

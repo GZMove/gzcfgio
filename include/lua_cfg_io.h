@@ -23,7 +23,7 @@
 
 namespace gz_cfgio {
     // Specialize for a non-default-constructible T with T operator()(const LuaCfgIo&).
-    // Use Get<Args>() on the same node to record conversion errors in ErrorCode().
+    // Use Get<Args>() on the same node to record conversion errors in LastConversionCode().
     template <typename T>
     struct LuaCfgIoFactory;
 
@@ -110,7 +110,7 @@ namespace gz_cfgio {
         LuaCfgIo At(T index) const
         {
             if(!Good())
-                return LuaCfgIo(error_code_);
+                return LuaCfgIo(node_status_);
 
             if (index > std::numeric_limits<int64_t>::max())
                 return LuaCfgIo(RetCode::OutOfRange);
@@ -124,47 +124,40 @@ namespace gz_cfgio {
         template <typename T, std::enable_if_t<std::is_floating_point<T>::value, int> = 0>
         LuaCfgIo At(T) const = delete;
 
+        /// Whether loading or looking up this node succeeded, independent of conversions.
         bool Good() const noexcept
         {
-            return error_code_ == RetCode::OK;
+            return node_status_ == RetCode::OK;
         }
 
+        /// Status of the node itself. Use LastConversionCode() after Get<T>().
         RetCode ErrorCode() const noexcept
         {
-            return error_code_;
+            return node_status_;
+        }
+
+        /// Result of the last Get, GetTo or implicit conversion on this handle.
+        /// Returns OK before the first conversion and after a successful retry.
+        RetCode LastConversionCode() const noexcept
+        {
+            return last_conversion_code_;
         }
 
         LuaValueType LuaType() const noexcept
         {
             return type_;
-		}
-        /**
-         * for the types which have defined specific from_lua function
-         */
-        template <typename T,
-            std::enable_if_t<
-            detail::has_from_lua<T>::value,
-            bool
-            > = true
-        >
-        RetCode GetTo(T& data) const
-        {
-            if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
-				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
-            return from_lua(data, *this);
         }
 
-        template <typename T,
-            std::enable_if_t<
-            !detail::has_from_lua<T>::value,
-            bool
-            > = true
-        >
+        template <typename T>
         RetCode GetTo(T& data) const
         {
-            if(type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
-				return error_code_ == RetCode::OK ? RetCode::NotFound : error_code_;
-			return GetToImpl(data);
+            if (!Good())
+                last_conversion_code_ = node_status_;
+            else if (type_ == LuaValueType::NONE || type_ == LuaValueType::Nil)
+                last_conversion_code_ = RetCode::NotFound;
+            else
+                last_conversion_code_ = ConvertTo(data, detail::has_from_lua<T>{});
+            return last_conversion_code_;
         }
 
         template <typename T,
@@ -173,9 +166,7 @@ namespace gz_cfgio {
         auto Get() const -> decltype(std::declval<LuaCfgIo>().GetTo(std::declval<T&>()), T())
         {
             T data{};
-            auto ret = GetTo(data);
-            if (ret != RetCode::OK)
-				error_code_ = ret;
+            GetTo(data);
             return data;
         }
 
@@ -185,6 +176,8 @@ namespace gz_cfgio {
         auto Get() const
             -> std::enable_if_t<std::is_same<decltype(LuaCfgIoFactory<T>{}(*this)), T>::value, T>
         {
+            // A factory can report conversion failures via Get or GetTo on this handle.
+            last_conversion_code_ = node_status_;
             return LuaCfgIoFactory<T>{}(*this);
         }
 
@@ -218,6 +211,18 @@ namespace gz_cfgio {
     private:
         LuaCfgIo(std::shared_ptr<detail::LuaCfgNomad> p, detail::LuaValueNode* node);
         LuaCfgIo(RetCode err_code);
+
+        template <typename T>
+        RetCode ConvertTo(T& data, std::true_type) const
+        {
+            return from_lua(data, *this);
+        }
+
+        template <typename T>
+        RetCode ConvertTo(T& data, std::false_type) const
+        {
+            return GetToImpl(data);
+        }
 
         LuaCfgIo AtImpl(const detail::LuaKey& key, int stack_index = 0) const;
         LuaCfgIo CreateOrphanFromStack(int stack_index) const;
@@ -830,11 +835,8 @@ namespace gz_cfgio {
         >
         RetCode GetToImpl(std::unique_ptr<T>& data) const
         {
-            if (!Good())
-                return ErrorCode();
-
             auto value = Get<T>();
-            auto ret = ErrorCode();
+            auto ret = LastConversionCode();
             if (ret == RetCode::OK)
                 data = std::make_unique<T>(std::move(value));
             return ret;
@@ -859,7 +861,8 @@ namespace gz_cfgio {
     private:
         std::shared_ptr<detail::LuaCfgNomad> lua_nomad_;
         detail::LuaValueNode* node_ = nullptr;
-        mutable RetCode error_code_ = RetCode::Invalid;
+        RetCode node_status_ = RetCode::Invalid;
+        mutable RetCode last_conversion_code_ = RetCode::OK;
 		LuaValueType type_ = LuaValueType::NONE;
 		//lua_State* L = nullptr; //cache the lua_State pointer
 		//int stack_index_ = 0; //cache the stack index

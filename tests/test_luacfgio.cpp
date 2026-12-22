@@ -1391,6 +1391,82 @@ namespace test_luacfgio {
         }
     }
 
+    TEST_CASE("Conversion results are independent of node status")
+    {
+        const char buf[] = "number = 256; values = {11, 22}";
+        auto cfg = LuaCfgIo::LoadBuffer(buf, sizeof(buf) - 1);
+        REQUIRE(cfg.Good());
+
+        SUBCASE("scalar retries and implicit conversions")
+        {
+            const auto node = cfg.At("number");
+            CHECK_EQ(node.LastConversionCode(), RetCode::OK);
+            node.Get<std::string>();
+            CHECK(node.Good());
+            CHECK_EQ(node.ErrorCode(), RetCode::OK);
+            CHECK_EQ(node.LastConversionCode(), RetCode::TypeError);
+            CHECK_EQ(node.Get<int>(), 256);
+            CHECK_EQ(node.LastConversionCode(), RetCode::OK);
+
+            uint8_t small = 5;
+            CHECK_EQ(node.GetTo(small), RetCode::OutOfRange);
+            CHECK_EQ(small, 5);
+            CHECK_EQ(node.LastConversionCode(), RetCode::OutOfRange);
+            std::ostringstream os;
+            node.OutputLuaValue(os);
+            CHECK_EQ(os.str(), "256");
+            CHECK_EQ(node.LastConversionCode(), RetCode::OutOfRange);
+            const int value = node;
+            CHECK_EQ(value, 256);
+            CHECK_EQ(node.LastConversionCode(), RetCode::OK);
+        }
+
+        SUBCASE("failed conversion does not block child lookups or sequence reads")
+        {
+            const auto node = cfg.At("values");
+            node.Get<int>();
+            CHECK_EQ(node.At(1).Get<int>(), 11);
+            CHECK_EQ(node.At(2u).Get<int>(), 22);
+            CHECK_EQ(node.AtPath("[2]").Get<int>(), 22);
+            CHECK_EQ(node.LastConversionCode(), RetCode::TypeError);
+            std::vector<int> values;
+            REQUIRE_EQ(node.GetTo(values), RetCode::OK);
+            const std::vector<int> expected{11, 22};
+            CHECK(values == expected);
+            CHECK_EQ(node.LastConversionCode(), RetCode::OK);
+        }
+
+        SUBCASE("lookup failures survive conversion attempts")
+        {
+            auto missing = cfg.At("missing");
+            missing.Get<int>();
+            CHECK_FALSE(missing.Good());
+            CHECK_EQ(missing.ErrorCode(), RetCode::NotFound);
+            CHECK_EQ(missing.LastConversionCode(), RetCode::NotFound);
+            CHECK_EQ(missing.At(1).ErrorCode(), RetCode::NotFound);
+        }
+
+        SUBCASE("moves transfer both statuses and release resets them")
+        {
+            auto node = cfg.At("number");
+            node.Get<uint8_t>();
+            auto moved = std::move(node);
+            CHECK_EQ(node.ErrorCode(), RetCode::Invalid);
+            CHECK_EQ(moved.LastConversionCode(), RetCode::OutOfRange);
+            auto target = cfg.At("missing");
+            target = std::move(moved);
+            CHECK(target.Good());
+            CHECK_EQ(target.LastConversionCode(), RetCode::OutOfRange);
+            target.Release();
+            CHECK_EQ(target.ErrorCode(), RetCode::Invalid);
+            CHECK_EQ(target.LastConversionCode(), RetCode::OK);
+            int value = 7;
+            CHECK_EQ(target.GetTo(value), RetCode::Invalid);
+            CHECK_EQ(value, 7);
+        }
+        CHECK_EQ(LuaCfgIoTestHelper(cfg).StackTop(), 0);
+    }
+
     TEST_CASE("read a non-default-constructible type")
     {
         const char buf[] = "item = { value = 42 }; wrong_type = { value = {} }; empty = {}";
@@ -1398,7 +1474,10 @@ namespace test_luacfgio {
         REQUIRE(cfg.Good());
 
         const auto node = cfg.At("item");
+        node.Get<int>();
+        CHECK_EQ(node.LastConversionCode(), RetCode::TypeError);
         CHECK_EQ(node.Get<NonDefaultValue>().value, 42);
+        CHECK_EQ(node.LastConversionCode(), RetCode::OK);
         CHECK_EQ(node.ErrorCode(), RetCode::OK);
 
         std::unique_ptr<NonDefaultValue> ptr;
@@ -1409,7 +1488,9 @@ namespace test_luacfgio {
         const auto bad_node = cfg.At("wrong_type");
         const auto* old_ptr = ptr.get();
         CHECK_EQ(bad_node.GetTo(ptr), RetCode::TypeError);
-        CHECK_EQ(bad_node.ErrorCode(), RetCode::TypeError);
+        CHECK_EQ(bad_node.ErrorCode(), RetCode::OK);
+        CHECK_EQ(bad_node.LastConversionCode(), RetCode::TypeError);
+        CHECK(bad_node.At("value").Good());
         CHECK_EQ(ptr.get(), old_ptr);
 
         CHECK_EQ(cfg.At("empty").GetTo(ptr), RetCode::NotFound);
