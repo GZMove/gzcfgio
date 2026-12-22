@@ -319,27 +319,28 @@ namespace gz_cfgio {
         }
 
         template<typename C, typename T, typename A>
+        static RetCode ReadStringBytes(lua_State* L, int index, std::basic_string<C, T, A>& data)
+        {
+            size_t len;
+            const char* bytes = lua_tolstring(L, index, &len);
+            if (len % sizeof(C) != 0)
+                return RetCode::TypeError;
+
+            // Lua stores native character bytes without alignment or encoding guarantees.
+            data.resize(len / sizeof(C));
+            if (len != 0)
+                std::memcpy(&data[0], bytes, len);
+            return RetCode::OK;
+        }
+
+        template<typename C, typename T, typename A>
         RetCode GetString(std::basic_string<C, T, A>& data) const
         {
-            auto L = lua_nomad_->L();
-            //for Number can be trade as string, (lua_isstring return true), identify type by CurrentType() instead of lua_isstring
-            switch (type_)
-            {
-            case LuaValueType::String:
-            {
-                size_t len;
-                const char* temp = lua_tolstring(L, node_->stack_index, &len);
-                len = len / sizeof(typename std::basic_string<C, T, A>::value_type);
-                data.assign(reinterpret_cast<const typename std::basic_string<C, T, A>::value_type*>(temp), len);
-                return RetCode::OK;
-            }
-            //case LuaValueType::Nil://lua_isnil(L, index)
-             //   return RetCode::NotFound;
-            default:
+            if (type_ != LuaValueType::String)
                 return RetCode::TypeError;
-            }
+            return ReadStringBytes(lua_nomad_->L(), node_->stack_index, data);
         }
-        
+
         //////////////////////////////////////////////////////////////////////
 		//GetToImpl implementations
         /**
@@ -448,9 +449,12 @@ namespace gz_cfgio {
             {
                 size_t len;
                 const char* temp = lua_tolstring(L, node_->stack_index, &len);
-                len = len > (N * sizeof(arr[0])) ? (N * sizeof(arr[0])) : len;
-                memcpy(arr, temp, len);
-                len = (len + sizeof(arr[0]) - 1) / sizeof(arr[0]);
+                if (len % sizeof(T) != 0)
+                    return RetCode::TypeError;
+                if (len > sizeof(arr))
+                    len = sizeof(arr);
+                std::memcpy(arr, temp, len);
+                len /= sizeof(T);
                 if (len < N)
                     arr[len] = 0;
 				return RetCode::OK;
@@ -753,10 +757,9 @@ namespace gz_cfgio {
             if (key_type != LUA_TSTRING)
                 return lua_isinteger(L, key_index) ? GetTo(entry) : RetCode::TypeError;
 
-            size_t len;
-            const char* key = lua_tolstring(L, key_index, &len);
-            using Char = typename Pair::first_type::value_type;
-            entry.first.assign(reinterpret_cast<const Char*>(key), len / sizeof(Char));
+            auto ret = ReadStringBytes(L, key_index, entry.first);
+            if (ret != RetCode::OK)
+                return ret;
             return GetTo(entry.second);
         }
 

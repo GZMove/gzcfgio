@@ -30,16 +30,16 @@ namespace gz_cfgio {
 
 	namespace detail {
 		template<typename CharT>
-		size_t char_sequence_length(const CharT* str)
+		size_t char_sequence_length(const CharT* str, size_t limit)
 		{
 			size_t len = 0;
-			while (str[len] != std::remove_cv_t<CharT>{})
+			while (len < limit && str[len] != std::remove_cv_t<CharT>{})
 				++len;
 			return len;
 		}
 
 		template <typename OStream, typename CharT>
-		void output_lua_char_sequence(OStream& os, const CharT* str)
+		void output_lua_char_sequence(OStream& os, const CharT* str, size_t limit = std::string::npos)
 		{
 			if (str == nullptr)
 			{
@@ -50,7 +50,7 @@ namespace gz_cfgio {
 			output_lua_string(
 				os,
 				reinterpret_cast<const char*>(str),
-				char_sequence_length(str) * sizeof(CharT)
+				char_sequence_length(str, limit) * sizeof(CharT)
 			);
 		}
 	}
@@ -513,7 +513,7 @@ namespace gz_cfgio {
 		std::enable_if_t<detail::is_character<T>, bool> = true
 	>
 	inline OStream& operator<<(OStream& os, const gz_cfgio::LuaOutputTag<T[N]>& output) {
-		detail::output_lua_char_sequence(os, output.content);
+		detail::output_lua_char_sequence(os, output.content, N);
 		return os;
 	}
 

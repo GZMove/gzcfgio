@@ -20,6 +20,69 @@
 
 using namespace std;
 
+TEST_CASE("Wide strings preserve native bytes in values and map keys")
+{
+	using namespace gz_cfgio;
+	auto round_trip = [](const auto& value) {
+		std::ostringstream os;
+		os << serialize_to_lua(value);
+		const auto source = "v = " + os.str();
+		auto node = LuaCfgIo::LoadBuffer(source.data(), source.size()).At("v");
+		std::decay_t<decltype(value)> copy;
+		REQUIRE_EQ(node.GetTo(copy), RetCode::OK);
+		CHECK(copy == value);
+	};
+
+	const std::wstring key(L"a\0\u4e2d", 3);
+	round_trip(key);
+	round_trip(std::u16string(u"\u4e2d\0b", 3));
+	round_trip(std::u32string(U"\U0001F600"));
+	round_trip(std::map<std::wstring, std::wstring>{{key, L""}, {L"a", key}});
+
+	std::ostringstream os;
+	os << "v = {[" << serialize_to_lua(key) << "] = 42}";
+	const auto source = os.str();
+	auto node = LuaCfgIo::LoadBuffer(source.data(), source.size()).At("v");
+	std::map<std::wstring, int> values;
+	REQUIRE_EQ(node.GetTo(values), RetCode::OK);
+	REQUIRE_EQ(values.size(), 1u);
+	CHECK(values.begin()->first == key);
+	CHECK_EQ(values.begin()->second, 42);
+}
+
+TEST_CASE("Wide character array output respects the array bound")
+{
+	using namespace gz_cfgio;
+	const wchar_t data[2] = {L'A', L'B'};
+	std::ostringstream os;
+	os << serialize_to_lua(data);
+	const auto source = "v = " + os.str();
+	auto node = LuaCfgIo::LoadBuffer(source.data(), source.size()).At("v");
+	wchar_t copy[3] = {};
+	REQUIRE_EQ(node.GetTo(copy), RetCode::OK);
+	CHECK(std::wstring(copy, 2) == L"AB");
+}
+
+TEST_CASE("Incomplete wide characters leave destinations unchanged")
+{
+	using namespace gz_cfgio;
+	if (sizeof(wchar_t) == 1)
+		return;
+	const char source[] = "v = 'abcde' t = {a = 1, b = 2}";
+	auto cfg = LuaCfgIo::LoadBuffer(source, sizeof(source) - 1);
+	auto node = cfg.At("v");
+	std::wstring value = L"original";
+	CHECK_EQ(node.GetTo(value), RetCode::TypeError);
+	CHECK(value == L"original");
+	wchar_t buffer[1] = {L'X'};
+	CHECK_EQ(node.GetTo(buffer), RetCode::TypeError);
+	CHECK(buffer[0] == L'X');
+	std::map<std::wstring, int> values{{L"original", 42}};
+	const auto original = values;
+	CHECK_EQ(cfg.At("t").GetTo(values), RetCode::TypeError);
+	CHECK(values == original);
+}
+
 TEST_CASE("C++ and Lua numeric output use the same literals")
 {
 	using namespace gz_cfgio;

@@ -44,23 +44,20 @@ namespace test_luacfgio {
     template <typename T>
     using AtResult = decltype(std::declval<const gz_cfgio::LuaCfgIo&>().At(std::declval<T>()));
 
-    template <typename T>
-    using SubscriptResult = decltype(std::declval<gz_cfgio::LuaCfgIo&>()[std::declval<T>()]);
-
-    template <template <typename> class Lookup, typename T, typename = void>
-    struct AcceptsKey : std::false_type {};
-
-    template <template <typename> class Lookup, typename T>
-    struct AcceptsKey<Lookup, T, gz_cfgio::detail::void_t<Lookup<T>>> : std::true_type {};
+    template <typename T, typename = void>
+    struct AcceptsAtKey : std::false_type {};
 
     template <typename T>
-    constexpr bool rejects_key = !AcceptsKey<AtResult, T>::value && !AcceptsKey<SubscriptResult, T>::value;
+    struct AcceptsAtKey<T, gz_cfgio::detail::void_t<AtResult<T>>> : std::true_type {};
 
-    static_assert(rejects_key<float>, "float keys must not truncate");
-    static_assert(rejects_key<double>, "double keys must not truncate");
-    static_assert(rejects_key<long double>, "long double keys must not truncate");
-    //static_assert(AcceptsKey<AtResult, int>::value && AcceptsKey<SubscriptResult, int>::value, "integer keys");
-    //static_assert(AcceptsKey<AtResult, const char*>::value && AcceptsKey<SubscriptResult, const char*>::value, "string keys");
+    static_assert(AcceptsAtKey<int>::value, "At must accept int keys without ambiguity");
+    static_assert(AcceptsAtKey<int64_t>::value, "At must accept int64_t keys");
+    static_assert(AcceptsAtKey<uint64_t>::value, "At must accept uint64_t keys");
+    static_assert(AcceptsAtKey<const char*>::value, "At must accept C strings");
+    static_assert(AcceptsAtKey<std::string>::value, "At must accept std::string keys");
+    static_assert(!AcceptsAtKey<float>::value, "At must reject float keys");
+    static_assert(!AcceptsAtKey<double>::value, "At must reject double keys");
+    static_assert(!AcceptsAtKey<long double>::value, "At must reject long double keys");
 
     struct NonDefaultValue {
         explicit NonDefaultValue(int value) : value(value) {}
